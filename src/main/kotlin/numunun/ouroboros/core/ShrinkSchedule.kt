@@ -28,7 +28,7 @@ class ShrinkSchedule(private val phases: List<ShrinkPhase>) {
     var stage: Stage = if (phases.isEmpty()) Stage.DONE else Stage.WAITING
         private set
 
-    /** 현재 단계(대기 또는 축소)에서 흐른 초 */
+    /** 현재 단계에서 흐른 초. 다 끝난 뒤에도 센다. */
     var elapsed: Int = 0
         private set
 
@@ -56,9 +56,12 @@ class ShrinkSchedule(private val phases: List<ShrinkPhase>) {
     /** 다음 축소까지 남은 초. 대기 중이 아니면 null */
     val secondsUntilShrink: Int? get() = if (stage == Stage.WAITING) current?.let { it.waitSeconds - elapsed } else null
 
+    /** 마지막 축소가 끝나고 흐른 초. 아직이거나 축소가 없는 게임이면 null */
+    val secondsSinceDone: Int? get() = if (stage == Stage.DONE && phases.isNotEmpty()) elapsed else null
+
     fun tick(): List<ShrinkEvent> {
-        val phase = current ?: return emptyList()
         elapsed++
+        val phase = current ?: return emptyList()
 
         return when (stage) {
             Stage.WAITING -> {

@@ -68,6 +68,18 @@ class ShrinkScheduleTest {
     }
 
     @Test
+    fun `time keeps counting after the last shrink`() {
+        val schedule = ShrinkSchedule(listOf(ShrinkPhase(1, 1000.0, 2)))
+        schedule.run(2)
+        assertNull(schedule.secondsSinceDone)
+        schedule.run(1)
+        assertEquals(0, schedule.secondsSinceDone)
+        schedule.run(30)
+        assertEquals(30, schedule.secondsSinceDone)
+        assertNull(ShrinkSchedule(emptyList()).also { it.run(30) }.secondsSinceDone, "a game without shrinking never gets there")
+    }
+
+    @Test
     fun `restore continues from the saved point`() {
         val schedule = ShrinkSchedule(listOf(ShrinkPhase(1, 1000.0, 5), ShrinkPhase(1, 500.0, 5)))
         schedule.restore(phaseIndex = 1, stage = ShrinkSchedule.Stage.SHRINKING, elapsed = 4)

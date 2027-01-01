@@ -97,6 +97,11 @@ object Messages {
 
     val SHRINK_DONE: Component = info("보더가 최종 크기에 도달했습니다.")
 
+    val TARGETS_REVEALED: Component =
+        warn("승부가 나지 않아 이제부터 모두에게 자기 목표의 위치가 계속 보입니다. 숨을 수 없습니다.")
+
+    val TRACKER_NOT_NEEDED: Component = info("이미 목표의 위치가 보이고 있습니다. 아이템은 그대로입니다.")
+
     fun rescueCountdown(what: String, seconds: Int): Component =
         Component.text("$what · ${seconds}초 후 이동", NamedTextColor.RED)
 

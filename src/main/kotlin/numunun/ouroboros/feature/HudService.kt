@@ -255,7 +255,15 @@ class HudService(
         val length = schedule.stageLength
         val target = schedule.currentTarget
         if (left == null || length == null || target == null) {
-            return BarState(Component.text("보더 최종 크기", NamedTextColor.GRAY), 1f, BossBar.Color.WHITE)
+            return when (val reveal = shrink.secondsUntilReveal) {
+                null -> BarState(Component.text("보더 최종 크기", NamedTextColor.GRAY), 1f, BossBar.Color.WHITE)
+                0 -> BarState(Component.text("모두의 목표 위치 공개 중", NamedTextColor.RED), 1f, BossBar.Color.RED)
+                else -> BarState(
+                    Component.text("보더 최종 크기 · 목표 위치 공개까지 ${HudFormat.clock(reveal)}", NamedTextColor.WHITE),
+                    HudFormat.ratio(reveal, settings[Keys.REVEAL_MINUTES] * 60),
+                    BossBar.Color.WHITE,
+                )
+            }
         }
 
         if (!schedule.isShrinking) {

@@ -79,7 +79,7 @@ class Ouroboros : JavaPlugin() {
         val rescue = BorderRescueService(this, game, shrink, ground, holds, combat, settings)
         game.registerHook(rescue)
 
-        val tracker = TrackerService(this, game, holds, bodies, settings)
+        val tracker = TrackerService(this, game, holds, bodies, shrink, settings)
         game.registerHook(tracker)
         game.registerHook(ProximityAlarm(this, game, holds, rescue, settings))
 

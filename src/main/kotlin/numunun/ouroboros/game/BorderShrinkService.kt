@@ -35,9 +35,24 @@ class BorderShrinkService(
     fun targetSizeIn(world: World): Double? =
         schedule?.shrinkingTarget?.let { border.sizeIn(world, it) }
 
+    /** 목표 위치 공개까지 남은 초. 공개 중이면 0, 아직 줄어드는 중이거나 공개를 안 쓰면 null */
+    val secondsUntilReveal: Int?
+        get() {
+            val limit = settings[Keys.REVEAL_MINUTES] * 60
+            if (limit <= 0) return null
+            return schedule?.secondsSinceDone?.let { (limit - it).coerceAtLeast(0) }
+        }
+
+    /** 보더가 다 줄고도 오래 끝나지 않아 모두에게 목표 위치를 보여 주는 중인가 */
+    val isRevealing: Boolean get() = secondsUntilReveal == 0
+
+    /** 공개를 이미 알렸는가 */
+    private var revealed = false
+
     override fun onGameStart(session: GameSession) {
         if (!settings[Keys.BORDER_ENABLED] || !settings[Keys.SHRINK_ENABLED]) return
         schedule = ShrinkSchedule(settings.shrinkPhases)
+        revealed = false
         ticker = Bukkit.getScheduler().runTaskTimer(plugin, Runnable { tick() }, 20L, 20L)
     }
 
@@ -52,6 +67,14 @@ class BorderShrinkService(
         current.tick().forEach { handle(it) }
         val target = current.shrinkingTarget
         if (target != null && current.elapsed % 30 == 0) warnOutsiders(target)
+        if (isRevealing && !revealed) announceReveal()
+    }
+
+    private fun announceReveal() {
+        revealed = true
+        Bukkit.broadcast(Messages.TARGETS_REVEALED)
+        Bukkit.getOnlinePlayers().forEach { it.playSound(it.location, Sound.BLOCK_BEACON_ACTIVATE, 1.0f, 1.0f) }
+        plugin.logger.info("보더가 다 줄고 ${settings[Keys.REVEAL_MINUTES]}분이 지나 목표 위치를 공개합니다.")
     }
 
     private fun handle(event: ShrinkEvent) {

@@ -7,6 +7,7 @@ import numunun.ouroboros.core.GameSession
 import numunun.ouroboros.core.Pointer
 import numunun.ouroboros.core.PortalMemory
 import numunun.ouroboros.core.Tracking
+import numunun.ouroboros.game.BorderShrinkService
 import numunun.ouroboros.game.GameLifecycleListener
 import numunun.ouroboros.game.GameService
 import numunun.ouroboros.game.LogoutBodyService
@@ -40,6 +41,8 @@ import kotlin.math.min
  * 추적기. 설정한 아이템을 우클릭하면 하나를 소모하고, 목표 색의 주인 쪽으로
  * 사용자에게만 보이는 파티클 줄을 그린다. 줄은 매번 다시 계산하므로 목표가 움직여도 따라간다.
  *
+ * 보더가 다 줄고도 오래 끝나지 않으면([BorderShrinkService.isRevealing]) 아이템 없이도 모두에게 줄을 그린다.
+ *
  * 다른 차원의 목표는 [Tracking.point] 가 포탈이나 환산 위치로 바꿔 준다. (찐빠 1)
  */
 class TrackerService(
@@ -47,6 +50,7 @@ class TrackerService(
     private val game: GameService,
     private val holds: RespawnHoldService,
     private val bodies: LogoutBodyService,
+    private val shrink: BorderShrinkService,
     private val settings: SettingValues,
 ) : Listener, GameLifecycleListener {
 
@@ -56,7 +60,15 @@ class TrackerService(
     /** 8단계에서 패킷 구현으로 바꿔 끼운다. */
     var glow: GlowEffect = GlowEffect.NONE
 
+    private var revealTicker: BukkitTask? = null
+
+    override fun onGameStart(session: GameSession) {
+        revealTicker = Bukkit.getScheduler().runTaskTimer(plugin, Runnable { reveal() }, 10L, 10L)
+    }
+
     override fun onGameEnd() {
+        revealTicker?.cancel()
+        revealTicker = null
         trails.values.forEach { it.cancel() }
         trails.clear()
         memory.clear()
@@ -97,6 +109,10 @@ class TrackerService(
 
         event.isCancelled = true
         if (holds.isHeld(player.uniqueId)) return
+        if (shrink.isRevealing) {
+            player.sendMessage(Messages.TRACKER_NOT_NEEDED)
+            return
+        }
         use(player, session)
     }
 
@@ -145,24 +161,37 @@ class TrackerService(
 
         trails[hunter.uniqueId] = object : BukkitRunnable() {
             override fun run() {
-                val session = game.session
-                val target = session?.let { currentTarget(hunter, it) }
-                if (session == null || target == null || !hunter.isOnline || runsLeft-- <= 0) {
+                val target = game.session?.let { currentTarget(hunter, it) }
+                // 모두에게 공개되면 reveal() 이 대신 그린다.
+                if (target == null || !hunter.isOnline || runsLeft-- <= 0 || shrink.isRevealing) {
                     cancel()
                     trails.remove(hunter.uniqueId)
                     return
                 }
 
-                val destination = when (val pointer = Tracking.point(hunter.location.toSpot(), target.second.location.toSpot(), target.first, memory)) {
-                    is Pointer.Exact -> pointer.spot
-                    is Pointer.Portal -> pointer.spot
-                    is Pointer.Estimated -> pointer.spot
-                    Pointer.Unknown -> null
-                }?.toLocation() ?: return
-
-                draw(hunter, destination, particle)
+                drawTowards(hunter, target, particle)
             }
         }.runTaskTimer(plugin, 0L, 10L)
+    }
+
+    private fun reveal() {
+        if (!shrink.isRevealing) return
+        val session = game.session ?: return
+        val particle = resolveParticle()
+        session.activeColors.flatMap { game.onlineMembers(it) }
+            .filter { !it.isDead && !holds.isHeld(it.uniqueId) }
+            .forEach { hunter -> currentTarget(hunter, session)?.let { drawTowards(hunter, it, particle) } }
+    }
+
+    private fun drawTowards(hunter: Player, target: Pair<UUID, Entity>, particle: Particle) {
+        val (id, entity) = target
+        val destination = when (val pointer = Tracking.point(hunter.location.toSpot(), entity.location.toSpot(), id, memory)) {
+            is Pointer.Exact -> pointer.spot
+            is Pointer.Portal -> pointer.spot
+            is Pointer.Estimated -> pointer.spot
+            Pointer.Unknown -> null
+        }?.toLocation() ?: return
+        draw(hunter, destination, particle)
     }
 
     private fun draw(viewer: Player, destination: Location, particle: Particle) {

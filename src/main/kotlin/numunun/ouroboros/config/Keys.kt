@@ -140,6 +140,10 @@ object Keys {
         "border.shrink.enabled", BoolType, true,
         "단계별 보더 축소를 사용한다. 단계는 border.shrink.phases 에서 정한다",
     )
+    val REVEAL_MINUTES = define(
+        "border.shrink.reveal-minutes", IntType(0..120), 10,
+        "보더가 다 줄어들고 이만큼 지나면 모두에게 자기 목표의 위치를 계속 보여 준다(분). 서로 숨어서 안 끝나는 것 방지. 0 이면 끈다",
+    )
 
     // ── 보더 구조 ─────────────────────────────────────────
 
