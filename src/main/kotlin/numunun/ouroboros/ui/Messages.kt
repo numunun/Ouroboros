@@ -36,6 +36,18 @@ object Messages {
     val TEAM_DORMANT: Component =
         line(gray("주인이 자리를 비워 팀이 휴면 상태입니다. 돌아올 때까지 공격할 수도, 공격받을 수도 없습니다."))
 
+    fun targetLeftBody(seconds: Int): Component =
+        line(white("목표의 주인이 나갔습니다. 몸이 ${timeText(seconds)} 동안 남아 있으니 그 전에 잡으세요."))
+
+    fun ownerLeftBody(seconds: Int): Component =
+        warn("헌터가 가까이 있을 때 주인이 나갔습니다. ${timeText(seconds)} 동안 남은 몸을 지키세요.")
+
+    val BODY_CAUGHT: Component =
+        warn("나간 사이 남은 몸이 헌터에게 잡혔습니다. 이제 노예입니다.")
+
+    val CAUGHT_LEAVING: Component =
+        warn("헌터에게 맞은 직후 나가서 잡힌 것으로 처리되었습니다. 이제 노예입니다.")
+
     val JOINED_MID_GAME: Component =
         warn("이미 게임이 진행 중입니다. 끝날 때까지 관전합니다.")
 

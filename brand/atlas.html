@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!-- 시작 화면 모드가 쓰는 글자판. 마인크래프트가 이 글꼴(CFF)을 읽지 못해서 쓰는 글자만 그림으로 만들어 둔다.
+     brand/render_menu.py 가 알파 값과 자리 정보를 가져간다. 화면 문구를 바꾸면 TEXT 에도 넣고 다시 만든다. -->
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: OB; font-weight: 700; src: url(../web/fonts/pretendard-bold.woff); }
+@font-face { font-family: OB; font-weight: 900; src: url(../web/fonts/pretendard-black.woff); }
+</style></head><body><pre id="out" hidden></pre><script>
+const TEXT = "마인크래프트 원형 꼬리잡기 서버 접속 목록 주소 설정 게임 종료";
+const ascii = Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i));
+const all = [...new Set([...ascii, ...TEXT])], title = [..."OURBS"];
+const SETS = [["black", 900, [320, 160], title], ["black", 900, [88, 44, 22], all], ["bold", 700, [88, 44, 22], all]];
+const W = 2048, H = 2048, c = document.createElement("canvas"); c.width = W; c.height = H;
+const g = c.getContext("2d", {willReadFrequently: true}); g.fillStyle = "#fff"; g.textBaseline = "alphabetic";
+(async () => {
+  await Promise.all([document.fonts.load("700 20px OB", "가A"), document.fonts.load("900 20px OB", "가A")]);
+  let x = 2, y = 2, row = 0; const put = (w, h) => { if (x + w + 2 > W) { x = 2; y += row + 4; row = 0; } const p = [x, y]; x += w + 4; row = Math.max(row, h); if (y + h > H) throw new Error("글자판이 꽉 참"); return p; };
+  const out = {size: W, discs: [], fonts: {black: [], bold: []}};
+  for (const [name, weight, sizes, chars] of SETS) for (const px of sizes) {
+    g.font = `${weight} ${px}px OB`;
+    const up = Math.ceil(px * 0.98), down = Math.ceil(px * 0.28), glyphs = {};
+    for (const ch of chars) {
+      const m = g.measureText(ch), l = Math.ceil(Math.max(0, m.actualBoundingBoxLeft)) + 1, r = Math.ceil(Math.max(0, m.actualBoundingBoxRight)) + 1;
+      if (ch === " ") { glyphs[ch] = [0, 0, 0, 0, m.width]; continue; }
+      const [gx, gy] = put(l + r, up + down);
+      g.fillText(ch, gx + l, gy + up);
+      glyphs[ch] = [gx, gy, l + r, l, +m.width.toFixed(3)];     // 자리 x, y, 너비, 왼쪽 여백, 다음 글자까지
+    }
+    out.fonts[name].push({px, up, h: up + down, glyphs});
+  }
+  for (const d of [256, 128, 64, 32]) { const [dx, dy] = put(d, d); g.beginPath(); g.arc(dx + d / 2, dy + d / 2, d / 2, 0, 7); g.fill(); out.discs.push([dx, dy, d]); }
+  const a = g.getImageData(0, 0, W, H).data; let s = "";
+  for (let i = 3; i < a.length; i += 4) s += String.fromCharCode(a[i]);
+  document.getElementById("out").textContent = JSON.stringify(out) + "\n" + btoa(s);
+})().catch(e => { document.getElementById("out").textContent = "ERROR " + e.message; });
+</script></body></html>

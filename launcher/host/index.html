@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Ouroboros 서버</title>
+<!-- 게임이 시작되면 인원도 이름도 보여 주지 않는다. 운영자도 참가자일 수 있다. 고리는 자리 수를 나타낼 뿐 누가 무슨 색인지와 상관없다. -->
+<style>
+  @font-face { font-family: "OB"; font-weight: 400; src: url(/fonts/pretendard-regular.woff) format("woff"); }
+  @font-face { font-family: "OB"; font-weight: 700; src: url(/fonts/pretendard-bold.woff) format("woff"); }
+  @font-face { font-family: "OB"; font-weight: 900; src: url(/fonts/pretendard-black.woff) format("woff"); }
+  /* 주황(--hot)은 누를 수 있는 것에만 쓴다 */
+  :root { --ink: #f4f3ef; --ink2: #a5a5ad; --ink3: #85858e; --line2: #33333a; --hot: #ff8413; --bad: #ff8b80;
+    --f: "OB", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #000; }
+  body { color: var(--ink); font: 400 15px/1.55 var(--f); -webkit-font-smoothing: antialiased; word-break: keep-all; user-select: none; -webkit-user-select: none; cursor: default; }
+  h1, h2, p { margin: 0; }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
+
+  .ring { position: absolute; right: 14px; top: 50%; width: min(88vh, 55vw); aspect-ratio: 1; transform: translateY(-50%); }
+  .ring img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .15; filter: grayscale(1); transition: opacity .5s, filter .5s, transform .5s cubic-bezier(.3,1.4,.5,1); transform: scale(.97); }
+  .ring img.on { opacity: 1; filter: none; transform: none; }
+  .ring.wait img { animation: wait 1.6s linear infinite; animation-delay: calc(var(--i) * .1s - 1.6s); }
+  @keyframes wait { 0%, 30%, 100% { opacity: .15; } 12% { opacity: .75; } }
+  #center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+  #center b { font-weight: 900; font-size: clamp(38px, 5.2vw, 62px); line-height: 1.05; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+  #center span { color: var(--ink2); }
+
+  main { position: absolute; left: 52px; top: 0; bottom: 0; width: min(380px, 39vw); display: flex; flex-direction: column; justify-content: center; }
+  h1 { font-weight: 900; font-size: clamp(42px, 5.5vw, 68px); line-height: .95; letter-spacing: -.045em; }
+  .tag { margin-top: 12px; font-weight: 900; font-size: clamp(20px, 2.5vw, 30px); line-height: 1.2; letter-spacing: -.035em; }
+  .msg { margin-top: 26px; min-height: 48px; color: var(--ink2); font-size: 16px; overflow-wrap: anywhere; max-height: 98px; overflow: auto; }
+  .msg.bad, .err { color: var(--bad); }
+  .bar { height: 6px; margin-top: 12px; border-radius: 3px; background: #222226; overflow: hidden; }
+  .bar.off { visibility: hidden; }
+  .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--ink); transition: width .25s; }
+  .row { margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pill { height: 50px; min-width: 112px; padding: 0 24px; border: 0; border-radius: 999px; background: #26262b; font-weight: 700; font-size: 16px; white-space: nowrap; cursor: pointer; transition: background-color .15s, transform .15s; }
+  .pill:hover { background: #33333a; } .pill:active { transform: scale(.98); }
+  .pill.hot { background: var(--hot); color: #000; } .pill.hot:hover { background: #ff983a; }
+  .pill:disabled { background: #1a1a1e; color: var(--ink3); cursor: default; transform: none; }
+  #setup p { margin-top: 24px; color: var(--ink2); font-size: 16px; }
+  #setup label { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 12px; cursor: pointer; }
+  #setup input { width: 22px; height: 22px; margin: 0; accent-color: var(--hot); cursor: pointer; }
+  .link { padding: 0; border: 0; background: none; color: var(--hot); font-weight: 700; cursor: pointer; } .link:hover { text-decoration: underline; }
+  #knocks { margin-top: 20px; max-height: 104px; overflow: auto; }
+  #knocks div { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+  #knocks span { flex: 1; min-width: 0; line-height: 1.35; } #knocks b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #knocks small { color: var(--ink2); font-size: 13px; }
+  #where { margin-top: 24px; padding: 14px 14px 14px 18px; border: 1px solid var(--line2); border-radius: 14px; }
+  #where div { display: flex; align-items: center; gap: 10px; }
+  #where div > span { flex: 1; min-width: 0; color: var(--ink2); font-size: 14px; line-height: 1.35; }
+  #where b { display: block; color: var(--ink); font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+  #where p { margin-top: 10px; color: var(--ink3); font-size: 13px; line-height: 1.5; }
+
+  .round { position: absolute; top: 20px; z-index: 3; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: #1d1d21; color: var(--ink); cursor: pointer; transition: background-color .15s, transform .15s; }
+  .round:hover, .round[aria-expanded=true] { background: #33333a; } .round:active { transform: scale(.96); }
+  .round svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  #gear { right: 20px; } #logs { right: 74px; }
+  .sheet { position: absolute; right: 20px; top: 74px; z-index: 2; width: 360px; padding: 8px 20px; border-radius: 22px; background: rgba(30,30,34,.86); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 24px 60px rgba(0,0,0,.6); animation: open .16s ease-out; transform-origin: calc(100% - 22px) 0; }
+  @keyframes open { from { opacity: 0; transform: scale(.96); } }
+  #sheet > div { min-height: 60px; display: flex; align-items: center; gap: 14px; border-top: 1px solid rgba(255,255,255,.1); }
+  #sheet > div:first-child { border-top: 0; }
+  #sheet .k { flex: 1; min-width: 0; }
+  #sheet .k small { display: block; color: #c3c3ca; font-size: 13px; line-height: 1.4; }
+  .mini { height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: rgba(255,255,255,.14); font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap; transition: background-color .15s; }
+  .mini:hover { background: rgba(255,255,255,.22); } .mini:active { background: rgba(255,255,255,.3); } .mini:disabled { color: #8f8f98; background: rgba(255,255,255,.07); cursor: default; }
+  select { height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: #3a3a40; cursor: pointer; }
+  #logsheet { width: min(560px, 62vw); padding: 18px 20px; }
+  #log { height: min(330px, 46vh); overflow: auto; color: #d6d6dc; font-size: 13px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+  #logsheet p { margin: 8px 0 10px; color: #c3c3ca; font-size: 13px; }
+  #logsheet form { display: flex; align-items: center; gap: 10px; }
+  #cmd { flex: 1; min-width: 0; height: 40px; padding: 0 14px; border: 1px solid #55555e; border-radius: 12px; background: #0c0c0e; user-select: text; -webkit-user-select: text; }
+  #cmd:focus { outline: none; border-color: var(--hot); } #cmd::placeholder { color: var(--ink3); }
+
+  #ask { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: rgba(0,0,0,.66); }
+  #ask > div { width: 400px; padding: 28px; border-radius: 24px; background: #1e1e22; box-shadow: 0 0 0 1px rgba(255,255,255,.1); animation: open .16s ease-out; }
+  #ask h2 { font-weight: 900; font-size: 24px; letter-spacing: -.03em; } #ask p { margin-top: 8px; color: #c3c3ca; }
+  #ask .pill { flex: 1; } #ask .pill:not(.hot) { background: #36363d; }
+  @media (max-height: 640px) { #knocks { max-height: 56px; } #knocks:not([hidden]) ~ #where p { display: none; } }
+  @media (prefers-contrast: more) { :root { --ink: #fff; --ink2: #d6d6dc; --ink3: #bcbcc4; --line2: #8a8a92; } .sheet { background: #1e1e22; } }
+  @media (prefers-reduced-transparency: reduce) { .sheet { background: #1e1e22; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  @media (prefers-reduced-motion: reduce) { .sheet, #ask > div, .ring.wait img { animation: none; } .ring img { transition: none; } .ring.wait img { opacity: .4; } }
+</style>
+</head>
+<body>
+<div class="ring" id="ring" aria-hidden="true"></div>
+<main>
+  <h1>OUROBOROS</h1>
+  <p class="tag">꼬리잡기 서버</p>
+
+  <form id="setup" hidden>
+    <p>이 컴퓨터에 꼬리잡기 서버를 만들어요. 서버를 열려면 마인크래프트 이용 약관에 동의해야 해요.</p>
+    <p style="margin-top:12px"><button type="button" class="link" id="eula">이용 약관 보기</button></p>
+    <label><input type="checkbox" id="agree">약관을 읽었고 동의합니다</label>
+    <p class="err" id="setuperr" role="alert" style="margin-top:0;min-height:25px"></p>
+    <div class="row" style="margin-top:8px"><button class="pill hot" id="make" disabled>서버 만들기</button></div>
+  </form>
+
+  <div id="panel">
+    <p class="msg" id="msg" role="status"></p>
+    <div class="bar off" id="bar" role="progressbar" aria-label="받는 중"><i></i></div>
+    <div class="row" id="buttons"></div>
+    <div id="knocks" role="group" aria-label="들어오려는 사람" hidden></div>
+    <div id="where" hidden>
+      <div><span>들어올 주소<b id="addr"></b></span><button class="mini" data-copy="addr">복사</button></div>
+      <div style="margin-top:10px"><span>런처 받는 웹사이트<b id="site"></b></span><button class="mini" data-copy="site">복사</button></div>
+      <p id="portnote"></p>
+    </div>
+  </div>
+</main>
+
+<button class="round" id="logs" aria-label="서버 기록" title="서버 기록" aria-expanded="false" aria-controls="logsheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7l5 5-5 5M12 18h7"/></svg></button>
+<button class="round" id="gear" aria-label="설정" title="설정" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+<div class="sheet" id="sheet" role="group" aria-label="설정" hidden>
+  <div><label class="k" for="mem">메모리<small>다음에 켤 때부터 적용돼요</small></label><select id="mem"></select></div>
+  <div><span class="k">월드 백업<small id="backup"></small></span><button class="mini" id="dobackup">지금 백업</button></div>
+  <div><span class="k">서버 폴더<small>월드, 설정, 플러그인</small></span><button class="mini" id="folder">열기</button></div>
+  <div><span class="k">Paper<small id="paper"></small></span><button class="mini" id="update">새 버전 확인</button></div>
+  <div><span class="k">프로그램 버전</span><span id="ver"></span></div>
+</div>
+<div class="sheet" id="logsheet" role="group" aria-label="서버 기록" hidden>
+  <div id="log" tabindex="0"></div>
+  <p id="lognote"></p>
+  <form id="cmdform"><input id="cmd" autocomplete="off" spellcheck="false" aria-label="서버 명령어" placeholder="서버 명령어 (예: op 닉네임)"><button class="mini">보내기</button></form>
+</div>
+<div id="ask" hidden><div role="alertdialog" aria-labelledby="askt" aria-describedby="askx">
+  <h2 id="askt"></h2><p id="askx"></p>
+  <div class="row"><button class="pill" id="askyes"></button><button class="pill hot" id="askno">계속 켜 두기</button></div>
+</div></div>
+
+<script>
+const $ = (id) => document.getElementById(id), T = new URLSearchParams(location.search).get("t");
+const post = (path, body) => fetch(path, {method: "POST", headers: {"X-Token": T, "Content-Type": "application/json"}, body: JSON.stringify(body || {})})
+  .then(async r => { if (!r.ok) throw new Error((await r.text()).trim()); });
+let last = {}, asking = "", flash = "", drawn = "", knocking = "";
+
+// 자리 16개와 가운데 글자
+for (let i = 0; i < 16; i++) { const m = new Image(); m.src = `/seg/${i}.webp`; m.alt = ""; m.style.setProperty("--i", i); $("ring").append(m); }
+$("ring").insertAdjacentHTML("beforeend", '<div id="center"><div><b></b><br><span></span></div></div>');
+
+const act = (path, body) => () => { flash = ""; post(path, body).then(poll1, e => { flash = e.message; render(last); }); };
+const ask = (kind) => { asking = kind; render(last); };
+function buttons(s) {
+  const n = s.players.length, off = ["서버 끄기", s.in_game ? () => ask("stop") : act("/api/stop")];
+  switch (s.phase) {
+    case "off": return [["서버 켜기", act("/api/start"), "hot"]];
+    case "preparing": return [["준비하는 중"]];
+    case "starting": return [["켜는 중"], off];
+    case "stopping": return [["끄는 중"]];
+  }
+  if (s.in_game) return [["게임 중단", () => ask("game")], off];
+  const start = ["게임 시작", n >= 2 && n <= s.max ? s.saved ? () => ask("new") : act("/api/game", {what: "start"}) : null, s.saved ? "" : "hot"];
+  return s.saved ? [["이어하기", n ? act("/api/game", {what: "resume"}) : null, "hot"], ["새 게임", start[1]], off] : [start, off];
+}
+function message(s) {
+  if (flash) return [flash, true];
+  if (s.message) return [s.message, s.bad];
+  if (s.phase !== "on") return ["", false];
+  if (s.in_game) return ["게임이 끝날 때까지 누가 잡혔는지는 여기에도 나오지 않아요.", false];
+  const n = s.players.length, who = n ? s.players.join(", ") : "";
+  if (s.saved) return [(who ? who + "\n" : "") + "지난 게임을 이어 할 수 있어요.", false];
+  if (n < 2) return [(who ? who + "\n" : "") + "두 명부터 시작할 수 있어요. 처음 온 사람은 한 번 접속하면 여기에서 들여보낼 수 있어요.", false];
+  if (n > s.max) return [`${s.max}명까지만 할 수 있어요. 나머지는 관전 모드로 바꿔 주세요.`, true];
+  return [who, false];
+}
+const ASK = {
+  close: ["서버가 켜져 있어요", "창을 닫으면 서버도 꺼져요. 게임 중이었다면 저장되고 나중에 이어 할 수 있어요.", "끄고 닫기", () => post("/api/quit")],
+  stop: ["게임 중이에요", "지금까지의 게임을 저장하고 서버를 꺼요. 나중에 이어 할 수 있어요.", "서버 끄기", () => post("/api/stop")],
+  game: ["게임을 중단할까요?", "지금까지의 게임을 저장하고 멈춰요. 나중에 이어 할 수 있어요.", "중단하기", () => post("/api/game", {what: "stop"}), "계속하기"],
+  new: ["새 게임을 시작할까요?", "이어 할 수 있던 지난 게임은 새 게임으로 바뀌어요.", "새로 시작", () => post("/api/game", {what: "start"}), "취소"],
+};
+
+function render(s) {
+  last = s;
+  const setup = s.phase === "setup";
+  $("setup").hidden = !setup; $("panel").hidden = setup;
+  const [msg, bad] = message(s);
+  $("msg").textContent = msg; $("msg").className = "msg" + (bad ? " bad" : ""); $("msg").style.whiteSpace = "pre-line";
+  $("bar").classList.toggle("off", !s.total);
+  $("bar").firstElementChild.style.width = s.total ? Math.min(100, 100 * s.done / s.total) + "%" : 0;
+  if (s.total) $("bar").setAttribute("aria-valuenow", Math.round(100 * s.done / s.total)); else $("bar").removeAttribute("aria-valuenow");
+
+  const list = buttons(s), key = JSON.stringify(list.map(b => [b[0], !!b[1], b[2]]));
+  list.forEach((b, i) => { if (key === drawn) $("buttons").children[i].onclick = b[1]; });
+  if (key !== drawn) {
+    drawn = key;
+    $("buttons").replaceChildren(...list.map(([text, go, hot]) => Object.assign(document.createElement("button"), {textContent: text, onclick: go || null, disabled: !go, className: "pill " + (hot || "")})));
+  }
+
+  // 고리: 들어온 사람 수만큼 켜진다. 게임 중에는 인원과 상관없이 모두 켠다.
+  const on = s.phase === "on", lit = on ? (s.in_game ? 16 : s.players.length) : 0;
+  [...$("ring").querySelectorAll("img")].forEach((m, i) => m.classList.toggle("on", i < lit));
+  $("ring").classList.toggle("wait", ["preparing", "starting", "stopping"].includes(s.phase));
+  const [big, small] = on ? (s.in_game ? ["게임 중", ""] : [s.players.length + "명", "들어옴"]) : s.phase === "off" ? ["꺼짐", ""] : ["", ""];
+  $("center").querySelector("b").textContent = big; $("center").querySelector("span").textContent = small;
+
+  const knocks = on ? s.knocks : [], people = knocks.join(" ");
+  $("knocks").hidden = !knocks.length;
+  if (people !== knocking) {
+    knocking = people;
+    $("knocks").replaceChildren(...knocks.toReversed().map(name => {
+      const row = document.createElement("div"), who = document.createElement("span");
+      who.append(Object.assign(document.createElement("b"), {textContent: name}), Object.assign(document.createElement("small"), {textContent: "들어오려고 해요"}));
+      const button = (text, ok) => { const b = Object.assign(document.createElement("button"), {className: "mini", textContent: text, onclick: act("/api/answer", {name, ok})}); b.setAttribute("aria-label", `${name} ${text}`); return b; };
+      row.append(who, button("무시", false), button("들여보내기", true));
+      return row;
+    }));
+  }
+
+  $("where").hidden = !on;
+  $("addr").textContent = s.address + (s.game_port === "25565" ? "" : ":" + s.game_port);
+  $("site").textContent = `http://${s.address}:${s.web_port}`;
+  $("portnote").textContent = `같은 공유기에서 쓰는 주소예요. 밖에서 들어오려면 공유기에서 ${s.game_port}, ${s.web_port}번(TCP)을 이 컴퓨터로 열고 바깥 주소를 알려 주세요.`;
+
+  if (!$("mem").length) for (const gb of [2, 3, 4, 6, 8, 10, 12, 16, 24, 32]) if (!s.total_gb || gb <= Math.max(2, s.total_gb - 2)) $("mem").add(new Option(gb + "GB", gb));
+  if (document.activeElement !== $("mem")) {
+    if (![...$("mem").options].some(o => +o.value === s.memory_gb)) $("mem").add(new Option(s.memory_gb + "GB", s.memory_gb));
+    $("mem").value = s.memory_gb;
+  }
+  $("backup").textContent = s.backup ? "마지막 " + s.backup : "아직 없음. 켤 때마다 자동으로 해요";
+  $("dobackup").disabled = busyBackup || !["off", "on"].includes(s.phase);
+  $("paper").textContent = s.paper || "아직 없음";
+  $("update").disabled = s.phase !== "off";
+  $("ver").textContent = s.version;
+
+  const text = s.log.join("\n"), box = $("log");
+  if (box.textContent !== text) {
+    const end = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
+    box.textContent = text;
+    if (end) box.scrollTop = box.scrollHeight;
+  }
+  $("lognote").textContent = cmdError || (s.in_game ? "게임 중에는 오류만 나와요. 누가 누구를 잡았는지는 가립니다." : "");
+  $("cmd").disabled = !on;
+
+  const kind = s.confirm ? "close" : asking;
+  if ($("ask").hidden === !!kind) { $("ask").hidden = !kind; if (kind) $("askno").focus(); }
+  if (kind) { $("askt").textContent = ASK[kind][0]; $("askx").textContent = ASK[kind][1]; $("askyes").textContent = ASK[kind][2]; $("askno").textContent = ASK[kind][4] || "계속 켜 두기"; }
+}
+let busyBackup = false, cmdError = "";
+const poll1 = async () => { try { render(await (await fetch("/api/state?t=" + T)).json()); } catch {} };
+async function poll() { await poll1(); setTimeout(poll, ["off", "setup"].includes(last.phase) ? 1000 : 500); }
+
+const closeAsk = () => { asking = ""; if (last.confirm) { last.confirm = false; post("/api/keep"); } render(last); };
+$("askno").onclick = closeAsk;
+$("askyes").onclick = () => { const run = ASK[last.confirm ? "close" : asking][3]; asking = ""; last.confirm = false; flash = ""; render(last); run().catch(e => { flash = e.message; render(last); }); };
+$("agree").onchange = () => { $("make").disabled = !$("agree").checked; };
+$("eula").onclick = () => post("/api/open", {what: "eula"});
+$("setup").onsubmit = (e) => { e.preventDefault(); post("/api/setup", {agree: $("agree").checked}).then(poll1, x => { $("setuperr").textContent = x.message; }); };
+const sheets = [["gear", "sheet"], ["logs", "logsheet"]];
+const open = (which) => sheets.forEach(([b, p]) => { const show = p === which && $(p).hidden; $(p).hidden = !show; $(b).setAttribute("aria-expanded", show); if (show && p === "logsheet") { $("log").scrollTop = $("log").scrollHeight; if (!$("cmd").disabled) $("cmd").focus(); } });
+sheets.forEach(([b, p]) => { $(b).onclick = () => open(p); });
+addEventListener("pointerdown", (e) => { if (!e.target.closest(".sheet, .round")) open(""); });
+addEventListener("keydown", (e) => {
+  if (e.key === "," && (e.metaKey || e.ctrlKey)) { e.preventDefault(); open("sheet"); }
+  else if (e.key === "Escape") { if (!$("ask").hidden) closeAsk(); else open(""); }
+  else if (e.key === "Enter" && !e.repeat && document.activeElement === document.body && $("ask").hidden) document.querySelector("main > :not([hidden]) .pill.hot:not(:disabled)")?.click();
+});
+document.querySelectorAll("[data-copy]").forEach(b => { b.onclick = () => navigator.clipboard.writeText($(b.dataset.copy).textContent).then(() => { b.textContent = "복사됨"; setTimeout(() => { b.textContent = "복사"; }, 1400); }); });
+$("mem").onchange = () => { post("/api/memory", {gb: +$("mem").value}); $("mem").blur(); };
+$("dobackup").onclick = () => { busyBackup = true; $("dobackup").textContent = "백업하는 중"; render(last); post("/api/backup").catch(e => { flash = e.message; }).finally(() => { busyBackup = false; $("dobackup").textContent = "지금 백업"; poll1(); }); };
+$("folder").onclick = () => post("/api/open", {what: "folder"});
+$("update").onclick = () => { open(""); act("/api/paper")(); };
+$("cmdform").onsubmit = (e) => { e.preventDefault(); cmdError = ""; post("/api/command", {text: $("cmd").value}).then(() => { $("cmd").value = ""; poll1(); }, x => { cmdError = x.message; render(last); }); };
+poll();
+</script>
+</body>
+</html>

@@ -9,6 +9,7 @@ import numunun.ouroboros.core.PortalMemory
 import numunun.ouroboros.core.Tracking
 import numunun.ouroboros.game.GameLifecycleListener
 import numunun.ouroboros.game.GameService
+import numunun.ouroboros.game.LogoutBodyService
 import numunun.ouroboros.game.RespawnHoldService
 import numunun.ouroboros.ui.Messages
 import numunun.ouroboros.world.toLocation
@@ -19,6 +20,7 @@ import org.bukkit.NamespacedKey
 import org.bukkit.Particle
 import org.bukkit.Registry
 import org.bukkit.Sound
+import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -44,6 +46,7 @@ class TrackerService(
     private val plugin: Plugin,
     private val game: GameService,
     private val holds: RespawnHoldService,
+    private val bodies: LogoutBodyService,
     private val settings: SettingValues,
 ) : Listener, GameLifecycleListener {
 
@@ -98,12 +101,12 @@ class TrackerService(
     }
 
     private fun use(player: Player, session: GameSession) {
-        val target = currentTargetOwner(player, session) ?: run {
+        val (targetId, target) = currentTarget(player, session) ?: run {
             player.sendMessage(Messages.TRACKER_NO_TARGET)
             return
         }
 
-        val pointer = Tracking.point(player.location.toSpot(), target.location.toSpot(), target.uniqueId, memory)
+        val pointer = Tracking.point(player.location.toSpot(), target.location.toSpot(), targetId, memory)
         if (pointer == Pointer.Unknown) {
             player.sendMessage(Messages.TRACKER_UNREACHABLE)
             return
@@ -120,16 +123,17 @@ class TrackerService(
         val a = player.location
         val b = target.location
         val inBox = AlarmZone.boxDistance(b.x - a.x, b.y - a.y, b.z - a.z) <= settings[Keys.ALARM_BOX_RANGE]
-        if (pointer is Pointer.Exact && glowTicks > 0 && inBox) {
+        if (target is Player && pointer is Pointer.Exact && glowTicks > 0 && inBox) {
             glow.show(player, target, glowTicks)
         }
     }
 
-    /** 내 팀의 현재 목표 색의 주인 (휴면이 아니면 접속 중이다) */
-    private fun currentTargetOwner(player: Player, session: GameSession): Player? {
+    /** 내 팀의 현재 목표 색의 주인과 그 몸. 나가면서 몸을 남겼으면 남은 몸을 가리킨다. */
+    private fun currentTarget(player: Player, session: GameSession): Pair<UUID, Entity>? {
         val color = session.colorOf(player.uniqueId) ?: return null
         val targetColor = session.targetOf(color) ?: return null
-        return session.team(targetColor)?.ownerId?.let { Bukkit.getPlayer(it) }
+        val owner = session.team(targetColor)?.ownerId ?: return null
+        return (Bukkit.getPlayer(owner) ?: bodies.entityOf(owner))?.let { owner to it }
     }
 
     // ── 파티클 줄 ─────────────────────────────────────────
@@ -142,14 +146,14 @@ class TrackerService(
         trails[hunter.uniqueId] = object : BukkitRunnable() {
             override fun run() {
                 val session = game.session
-                val target = session?.let { currentTargetOwner(hunter, it) }
+                val target = session?.let { currentTarget(hunter, it) }
                 if (session == null || target == null || !hunter.isOnline || runsLeft-- <= 0) {
                     cancel()
                     trails.remove(hunter.uniqueId)
                     return
                 }
 
-                val destination = when (val pointer = Tracking.point(hunter.location.toSpot(), target.location.toSpot(), target.uniqueId, memory)) {
+                val destination = when (val pointer = Tracking.point(hunter.location.toSpot(), target.second.location.toSpot(), target.first, memory)) {
                     is Pointer.Exact -> pointer.spot
                     is Pointer.Portal -> pointer.spot
                     is Pointer.Estimated -> pointer.spot

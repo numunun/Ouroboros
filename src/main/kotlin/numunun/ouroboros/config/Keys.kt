@@ -47,11 +47,20 @@ object Keys {
         "주인이 이만큼 접속하지 않으면 그 색을 앞 팀에 넘긴다(분). 0 이면 넘기지 않는다",
     )
 
+    val BODY_SECONDS = define(
+        "presence.body-seconds", IntType(0..300), 30,
+        "헌터가 경보 거리 안에 있을 때 주인이 나가면 몸이 남아 있는 시간(초). 0 이면 끈다",
+    )
+
     // ── 전투 ──────────────────────────────────────────────
 
     val KILL_CREDIT_SECONDS = define(
         "combat.kill-credit-seconds", IntType(0..60), 8,
         "직접 죽이지 않은 죽음(낙사 등)을 마지막 정당한 타격자의 킬로 인정하는 시간(초)",
+    )
+    val LOGOUT_CAPTURE_SECONDS = define(
+        "combat.logout-capture-seconds", IntType(0..60), 10,
+        "주인이 헌터에게 맞고 이 시간 안에 나가면 잡힌 것으로 본다(초). 0 이면 끈다",
     )
     val HUNTER_KNOCKBACK = define(
         "combat.hunter-knockback", DoubleType(0.0, 5.0), 1.0,
@@ -210,5 +219,16 @@ object Keys {
     val HIDE_LOCATOR_BAR = define(
         "display.hide-locator-bar", BoolType, true,
         "게임 중 경험치바 위 위치 표시줄에 플레이어가 안 뜨게 한다. 주인·노예 방향은 사이드바에 나온다",
+    )
+
+    // ── 웹 ────────────────────────────────────────────────
+
+    val WEB_ENABLED = define(
+        "web.enabled", BoolType, false,
+        "웹사이트와 런처 파일을 이 서버에서 내보낸다. 게임 현황은 내보내지 않는다. 파일은 plugins/Ouroboros/web 폴더에 둔다",
+    )
+    val WEB_PORT = define(
+        "web.port", IntType(1..65_535), 25_580,
+        "웹사이트 포트(TCP). 공유기와 방화벽에서도 열어야 밖에서 보인다",
     )
 }

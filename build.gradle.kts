@@ -1,9 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("jvm") version "2.4.20-Beta2"
-    id("com.gradleup.shadow") version "9.6.0"
-    id("xyz.jpenilla.run-paper") version "3.1.0"
+    kotlin("jvm") version "2.5.0"
+    id("com.gradleup.shadow") version "9.6.1"
+    id("xyz.jpenilla.run-paper") version "3.2.0"
 }
 
 group = "numunun"
@@ -15,14 +15,14 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:26.3.build.199-stable")
+    compileOnly("io.papermc.paper:paper-api:26.4.1.build.102-beta")
     compileOnly("net.dmulloy2:ProtocolLib:5.4.0")
 
     testImplementation(kotlin("test"))
-    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.2:4.117.0")
-    testImplementation("io.papermc.paper:paper-api:26.2.build.133-stable")
+    testImplementation("org.mockbukkit.mockbukkit:mockbukkit-v26.3:4.134.1")
+    testImplementation("io.papermc.paper:paper-api:26.3.build.279-stable")
 }
 
 kotlin {
@@ -58,5 +58,5 @@ tasks.jar { enabled = false }
 tasks.build { dependsOn(tasks.shadowJar) }
 
 tasks.runServer {
-    minecraftVersion("26.3")
+    minecraftVersion("26.4.1")
 }

@@ -36,7 +36,7 @@ class OfflineResetTest {
     fun `a slave who was offline when the game ended is restored on the next join`() {
         val settings = testSettings("start.scatter" to "false")
         val services = TestServices(plugin, settings)
-        server.pluginManager.registerEvents(PresenceListener(services.game, services.roles, services.holds), plugin)
+        server.pluginManager.registerEvents(PresenceListener(plugin, services.game, services.roles, services.holds, services.bodies, services.combat, settings), plugin)
         services.game.start(List(3) { server.addPlayer() })
 
         val session = services.game.session!!

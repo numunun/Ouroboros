@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "id": "ouroboros_preview",
+  "version": "1",
+  "environment": "client",
+  "entrypoints": { "client": ["numunun.ouroboros.preview.Preview"] }
+}

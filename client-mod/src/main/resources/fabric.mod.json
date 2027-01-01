@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "ouroboros_menu",
+  "version": "${version}",
+  "name": "Ouroboros 시작 화면",
+  "description": "Ouroboros 서버로 바로 들어가는 시작 화면",
+  "authors": ["numunun"],
+  "license": "GPL-3.0-only",
+  "icon": "assets/ouroboros_menu/icon.png",
+  "environment": "client",
+  "mixins": ["ouroboros_menu.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25"
+  }
+}

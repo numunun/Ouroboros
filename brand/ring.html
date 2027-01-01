@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- 색 고리 그림의 원본. brand/render_all.py 가 이 파일을 크롬으로 그려 그림 파일로 저장한다.
+     색 순서는 ChainColor 의 선언 순서와 같다. 게임 상황과는 상관없는 고정된 그림이다.
+     ?size=한 변 픽셀  &ss=표본(1~4)  &tilt=기울기(0이면 정면)  &zoom=확대  &fat=굵기  &spin=시계 방향으로 몇 칸 돌릴지
+     &hide=뺄 조각 (번호마다 2의 거듭제곱을 더한 값. 주황만 빼면 2) -->
+<html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style></head><body>
+<canvas id="c"></canvas><pre id="out" hidden></pre>
+<script>
+const q = new URLSearchParams(location.search), num = (k, d) => q.has(k) ? +q.get(k) : d;
+const size = num("size", 1600), ss = num("ss", 3);
+const COLORS = ["f0362a","ff8413","ffcf26","56d445","0f7d38","58ceff","0c979c","2b66ff","1b2f9f","ff74bd","8639f5","8f1233","f4f3ef","9a9da3","4b4e56","1a1b1f"];
+const c = document.getElementById("c"); c.width = c.height = size;
+const gl = c.getContext("webgl2", {alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true, antialias: false});
+const FS = `#version 300 es
+precision highp float;
+uniform vec2 uRes; uniform vec3 uCol[16]; uniform float uTilt, uZoom, uFat, uSpin; uniform int uSS, uHide;
+out vec4 o;
+const float PI = 3.14159265, N = 16.0, DA = 2.0*PI/N;
+mat3 rx(float a){float s=sin(a),c=cos(a);return mat3(1,0,0, 0,c,s, 0,-s,c);}
+mat3 ry(float a){float s=sin(a),c=cos(a);return mat3(c,0,-s, 0,1,0, s,0,c);}
+float box(vec3 p, vec3 b, float r){vec3 d=abs(p)-b+r;return length(max(d,0.0))+min(max(d.x,max(d.y,d.z)),0.0)-r;}
+// 도막 하나하나가 다음 색 쪽을 가리키는 화살촉 모양
+vec2 map(vec3 p){
+  float r=length(p.xy), u=r-1.0;
+  float a=PI*0.5-atan(p.y,p.x) - uSpin*DA + 0.62*(sqrt(u*u+0.0016)-0.04);
+  float id=floor(a/DA), best=1e9, who=0.0;
+  for(int i=-1;i<=1;i++){
+    float k=id+float(i);
+    vec3 l=vec3((a-(k+0.5)*DA)*max(r,0.35), u, p.z);
+    float d=box(l, vec3(DA*0.5-0.014, 0.235*uFat, 0.17*uFat), 0.085);
+    if(((uHide>>int(mod(k,N)+0.5))&1)==1)best=min(best,max(d,0.05));  // 뺀 조각: 지나가되 닿지 않는다
+    else if(d<best){best=d;who=mod(k,N);}
+  }
+  return vec2(best,who);
+}
+vec3 nrm(vec3 p){vec2 e=vec2(0.0008,0);return normalize(vec3(map(p+e.xyy).x-map(p-e.xyy).x,map(p+e.yxy).x-map(p-e.yxy).x,map(p+e.yyx).x-map(p-e.yyx).x));}
+vec2 march(vec3 ro,vec3 rd,float tmax,int n){
+  float t=0.0;vec2 h=vec2(0);
+  for(int i=0;i<n;i++){h=map(ro+rd*t);if(h.x<0.0005)return vec2(t,h.y);t+=h.x*0.72;if(t>tmax)break;}
+  return vec2(-1.0,0.0);
+}
+float soft(vec2 p, vec2 b, float f){vec2 d=abs(p)-b;return (1.0-smoothstep(-f,f,d.x))*(1.0-smoothstep(-f,f,d.y));}
+// 검은 스튜디오에 넓은 조명 세 장
+vec3 env(vec3 d){
+  vec3 c=vec3(0.012);
+  if(d.y>0.05){vec2 q=d.xz/d.y;c+=vec3(1.0,0.985,0.96)*3.2*soft(q-vec2(-0.5,0.55),vec2(1.15,0.5),0.22);}
+  if(d.x<-0.05){vec2 q=d.yz/-d.x;c+=vec3(0.9,0.95,1.0)*1.5*soft(q-vec2(0.0,0.5),vec2(0.9,0.22),0.12);}
+  if(d.x>0.05){vec2 q=d.yz/d.x;c+=vec3(1.0,0.97,0.93)*1.1*soft(q-vec2(-0.25,0.1),vec2(0.7,0.25),0.15);}
+  c+=vec3(0.05)*smoothstep(-0.2,1.0,d.z);
+  return c;
+}
+float ao(vec3 p,vec3 n){float a=0.0,w=1.0;for(int i=1;i<=5;i++){float h=0.035*float(i);a+=(h-map(p+n*h).x)*w;w*=0.7;}return clamp(1.0-2.3*a,0.0,1.0);}
+mat3 R; vec3 toEnv(vec3 d){return R*d;}
+vec3 surf(vec3 p,vec3 n,vec3 base,float occ){
+  vec3 L=normalize(vec3(-0.45,0.85,0.75)), L2=normalize(vec3(0.9,-0.1,0.5)), w=toEnv(n);
+  vec3 lo=transpose(R)*L;
+  float sh=march(p+n*0.01,lo,3.0,48).x>0.0?0.35:1.0;
+  float d=max(0.0,(dot(w,L)+0.25)/1.25)*sh, d2=max(0.0,dot(w,L2));
+  return base*(0.16*occ+1.05*d*mix(0.6,1.0,occ)+0.22*d2*occ);
+}
+vec4 shade(vec2 uv){
+  vec3 ro=vec3(0,0,6.2), rd=normalize(vec3(uv*uZoom,-3.9));
+  ro=transpose(R)*ro; rd=transpose(R)*rd;
+  vec2 h=march(ro,rd,11.0,180);
+  if(h.x<0.0)return vec4(0);
+  vec3 p=ro+rd*h.x,n=nrm(p),base=uCol[int(h.y+0.5)];
+  float occ=ao(p,n), f=0.045+0.955*pow(1.0-max(dot(n,-rd),0.0),5.0);
+  vec3 col=surf(p,n,base,occ);
+  vec3 r=reflect(rd,n);
+  vec2 g=march(p+n*0.012,r,3.0,60);
+  vec3 refl;
+  if(g.x>0.0){vec3 p2=p+n*0.012+r*g.x,n2=nrm(p2);refl=surf(p2,n2,uCol[int(g.y+0.5)],0.7);}
+  else refl=env(toEnv(r));
+  col+=refl*(f*1.15+0.035);
+  return vec4(col,1);
+}
+void main(){
+  R=rx(-uTilt)*ry(uTilt*0.62);
+  vec4 s=vec4(0);
+  for(int i=0;i<uSS;i++)for(int j=0;j<uSS;j++){
+    vec2 px=gl_FragCoord.xy+(vec2(i,j)+0.5)/float(uSS)-0.5;
+    vec4 c=shade((px*2.0-uRes)/uRes.y);
+    c.rgb=c.rgb*(1.0+c.rgb*0.12)/(1.0+c.rgb*0.32);      // 밝은 곳만 눌러 준다
+    s+=vec4(pow(c.rgb,vec3(1.0/2.2))*c.a,c.a);
+  }
+  o=s/float(uSS*uSS);
+}`;
+const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x)); return x; };
+try {
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(v*2.0-1.0,0,1);}`));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p); gl.useProgram(p);
+  const u = (n) => gl.getUniformLocation(p, n);
+  const lin = (h) => [0, 2, 4].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 2.2));
+  gl.uniform3fv(u("uCol"), COLORS.flatMap(lin)); gl.uniform2f(u("uRes"), size, size);
+  gl.uniform1f(u("uTilt"), num("tilt", 0.62)); gl.uniform1f(u("uZoom"), num("zoom", 0.86)); gl.uniform1f(u("uFat"), num("fat", 1)); gl.uniform1f(u("uSpin"), num("spin", 0)); gl.uniform1i(u("uSS"), ss); gl.uniform1i(u("uHide"), num("hide", 0));
+  gl.viewport(0, 0, size, size); gl.enable(gl.SCISSOR_TEST);
+  const T = 160;  // 조각으로 나눠 그려서 그래픽 장치가 오래 멈추지 않게 한다
+  for (let y = 0; y < size; y += T) for (let x = 0; x < size; x += T) { gl.scissor(x, y, T, T); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish(); }
+  const kind = q.get("type") || "png";
+  document.getElementById("out").textContent = c.toDataURL("image/" + kind, num("quality", 0.9));
+} catch (e) { document.getElementById("out").textContent = "ERROR " + e.message; }
+</script></body></html>

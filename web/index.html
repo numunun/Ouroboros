@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OUROBOROS · 마인크래프트 원형 꼬리잡기</title>
+<meta name="description" content="최대 16명이 색 하나씩을 맡아 둥글게 서로를 쫓는 마인크래프트 꼬리잡기 서버. 런처를 받아 바로 시작하세요.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="/icon.png">
+<link rel="preload" href="/fonts/pretendard-black.woff" as="font" type="font/woff" crossorigin>
+<!-- 이 페이지에는 게임 현황(남은 색, 접속자, 진행 여부)을 넣지 않는다. 밖에서 보이면 게임이 망가진다. -->
+<style>
+  /* Pretendard (SIL OFL 1.1, © Kil Hyung-jin): 영문·한글 2,350자만 잘라 씀 */
+  @font-face { font-family: "OB"; font-weight: 400; font-display: swap; src: url(/fonts/pretendard-regular.woff) format("woff"); }
+  @font-face { font-family: "OB"; font-weight: 700; font-display: swap; src: url(/fonts/pretendard-bold.woff) format("woff"); }
+  @font-face { font-family: "OB"; font-weight: 900; font-display: swap; src: url(/fonts/pretendard-black.woff) format("woff"); }
+  /* 주황(--hot)은 누를 수 있는 것에만 쓴다. 게임 방법의 주황 칸은 색 이름 자체라 예외 */
+  :root {
+    --bg: #000; --card: #0c0c0e; --line: #1d1d21; --line2: #33333a;
+    --ink: #f4f3ef; --ink2: #a5a5ad; --ink3: #85858e; --hot: #ff8413;
+    --red: #f0362a; --gold: #ff8413; --yellow: #ffcf26;
+    --f: "OB", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 20px; scrollbar-color: #33333a #000; color-scheme: dark; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.65 var(--f); -webkit-font-smoothing: antialiased; word-break: keep-all; }
+  a { color: inherit; text-decoration: none; }
+  h1, h2, h3, p, dl, dd, dt, ol { margin: 0; padding: 0; }
+  ::selection { background: rgba(255,132,19,.45); color: #fff; }
+  :focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; border-radius: 6px; }
+  .ico { width: 1em; height: 1em; flex: none; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  [hidden] { display: none !important; }
+  .in { max-width: 1280px; margin: 0 auto; padding: 0 40px; }
+
+  nav { position: fixed; inset: 0 0 auto; z-index: 10; background: rgba(0,0,0,.66); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+  nav .in { height: 68px; display: flex; align-items: center; gap: 30px; }
+  .logo { font-weight: 900; font-size: 18px; letter-spacing: -.03em; }
+  nav .links { margin-left: auto; display: flex; gap: 6px; font-size: 15px; color: var(--ink2); }
+  nav .links a { padding: 10px 12px; transition: color .15s; }
+  nav .links a:hover { color: var(--ink); }
+  .pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; background: var(--ink); color: #000; font-weight: 700; font-size: 15px; white-space: nowrap; transition: background-color .15s, transform .15s; }
+  .pill:hover { background: #fff; } .pill:active { transform: scale(.98); }
+  .pill.hot { height: 56px; padding: 0 28px; font-size: 17px; background: var(--hot); }
+  .pill.hot:hover { background: #ff983a; }
+  .pill.hot-s { background: var(--hot); } .pill.hot-s:hover { background: #ff983a; }
+  .pill.soft { background: #26262b; color: var(--ink); } .pill.soft:hover { background: #33333a; }
+
+  .hero { position: relative; height: max(100vh, 720px); overflow: hidden; }
+  .art { position: absolute; left: 50%; top: 50%; width: min(92vh, 54vw, 920px); aspect-ratio: 1; transform: translate(3%, -54%); pointer-events: none; }
+  .art img { width: 100%; height: 100%; display: block; animation: bob 10s ease-in-out infinite, sway 13s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-12px); } }
+  @keyframes sway { 0%, 100% { translate: -8px 0; } 50% { translate: 8px 0; } }
+  .hero .in { position: relative; height: 100%; display: flex; flex-direction: column; padding-top: 68px; padding-bottom: 32px; }
+  .say { margin: auto 0; max-width: 620px; }
+  h1 { font-weight: 900; letter-spacing: -.045em; line-height: .95; }
+  h1 .a { display: block; font-size: clamp(50px, 6.5vw, 94px); }
+  h1 .b { display: block; margin-top: .34em; font-size: clamp(28px, 3.5vw, 48px); line-height: 1.15; letter-spacing: -.035em; }
+  .lead { margin-top: 22px; max-width: 440px; color: var(--ink2); font-size: 18px; }
+  .act { margin-top: 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+  .act small { color: var(--ink3); font-size: 15px; }
+  .facts { padding-top: 20px; border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px 24px; }
+  .facts dt { color: var(--ink3); font-size: 14px; }
+  .facts dd { margin-top: 2px; font-weight: 700; }
+  .facts dd.copy { margin: -6px 0 -8px; display: flex; align-items: center; }
+  .addr { min-height: 44px; margin-left: -12px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: background-color .15s; }
+  .addr span { overflow-wrap: anywhere; } .addr .ico { color: var(--hot); font-size: 17px; }
+  .addr:hover { background: #17171a; } .addr:active { background: #26262b; }
+  #copied { color: var(--ink2); font-size: 14px; white-space: nowrap; }
+
+  section { padding: 130px 0 0; }
+  h2 { font-weight: 900; font-size: clamp(42px, 5.6vw, 80px); line-height: 1; letter-spacing: -.04em; }
+  .sh { display: flex; justify-content: space-between; align-items: end; gap: 30px; margin-bottom: 52px; }
+  .sh p { max-width: 420px; color: var(--ink2); }
+
+  /* 나를 쫓는 색 → 나 → 내가 쫓는 색 */
+  .chase { display: grid; grid-template-columns: repeat(3, 1fr); filter: drop-shadow(0 0 0 transparent); }
+  .chase div { position: relative; min-height: 210px; padding: 30px 30px 30px 76px; display: flex; flex-direction: column; justify-content: center; color: #000;
+    clip-path: polygon(0 0, calc(100% - 46px) 0, 100% 50%, calc(100% - 46px) 100%, 0 100%, 46px 50%); margin-right: -34px; }
+  .chase div:first-child { background: var(--red); }
+  .chase div:nth-child(2) { background: var(--gold); }
+  .chase div:last-child { background: var(--yellow); margin-right: 0; }
+  .chase b { font-weight: 900; font-size: clamp(24px, 2.7vw, 38px); line-height: 1.1; letter-spacing: -.035em; }
+  .chase span { margin-top: 8px; font-size: 16px; line-height: 1.5; max-width: 270px; }
+  .rules { margin-top: 56px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 0 56px; }
+  .rules div { padding: 26px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 170px 1fr; gap: 20px; }
+  .rules h3 { font-size: 20px; font-weight: 900; line-height: 1.4; letter-spacing: -.03em; }
+  .rules p { color: var(--ink2); font-size: 16px; }
+
+  .dl { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .dlb { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 28px 30px; border-radius: 22px; background: #111113; }
+  .dlb .t { font-weight: 900; font-size: 28px; letter-spacing: -.03em; line-height: 1.15; }
+  .dlb .m { margin-top: 6px; color: var(--ink2); font-size: 15px; }
+  .dlb .pill { min-width: 92px; }
+  .dlb .pill:not([href]) { display: none; }
+  .osnote { margin-bottom: 16px; padding: 16px 20px; border-radius: 16px; border: 1px solid var(--line2); color: var(--ink2); }
+  .osnote b { color: var(--ink); }
+  .steps { margin-top: 56px; list-style: none; counter-reset: s; display: grid; grid-template-columns: 3fr 5fr 3fr; gap: 36px; }
+  .steps li { counter-increment: s; padding-top: 20px; border-top: 1px solid var(--line2); }
+  .steps h3 { font-size: 20px; font-weight: 900; letter-spacing: -.03em; }
+  .steps h3::before { content: counter(s) ". "; color: var(--ink3); }
+  .steps p { margin-top: 8px; color: var(--ink2); font-size: 16px; }
+  .steps b { color: var(--ink); } .steps a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line2); }
+  .steps a:hover { text-decoration-color: currentColor; }
+  .plain { margin-top: 48px; color: var(--ink2); }
+  .notice { margin-bottom: 28px; padding: 18px 22px; border-radius: 16px; border: 1px solid var(--line2); color: var(--ink2); white-space: pre-wrap; }
+  .notice b { display: block; color: var(--ink); }
+
+  footer { margin-top: 130px; border-top: 1px solid var(--line); }
+  footer .in { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 24px; padding-top: 28px; padding-bottom: 40px; color: var(--ink3); font-size: 14px; }
+
+  @media (max-width: 1000px) {
+    .steps { grid-template-columns: 1fr; gap: 28px; }
+    .rules { grid-template-columns: 1fr; }
+    .art { width: 58vw; transform: translate(-8%, -56%); }
+    .say { max-width: 52vw; }
+  }
+  @media (max-width: 720px) {
+    .in { padding: 0 22px; }
+    nav .links { display: none; } nav .pill { margin-left: auto; }
+    .hero { height: auto; min-height: 100svh; display: flex; flex-direction: column; }
+    .hero .in { width: 100%; height: auto; flex: 1; padding-top: 0; }
+    .art { position: relative; left: 0; top: 0; width: min(100%, 44svh); margin: 66px auto 0; transform: none; }
+    .say { max-width: none; margin: auto 0; }
+    .lead { margin-top: 14px; font-size: 17px; }
+    .act { margin-top: 22px; } .act .pill { width: 100%; }
+    .facts { margin-top: 28px; grid-template-columns: 1fr 1fr; }
+    section { padding-top: 96px; }
+    .sh { flex-direction: column; align-items: start; gap: 16px; margin-bottom: 34px; }
+    .chase { grid-template-columns: 1fr; }
+    .chase div, .chase div:last-child { min-height: 0; margin: 0 0 -20px; padding: 54px 24px 54px;
+      clip-path: polygon(0 0, 50% 30px, 100% 0, 100% calc(100% - 30px), 50% 100%, 0 calc(100% - 30px)); }
+    .rules div { grid-template-columns: 1fr; gap: 6px; }
+    .dl, .steps { grid-template-columns: 1fr; }
+    .dlb { padding: 22px; } .dlb .t { font-size: 23px; }
+    footer { margin-top: 90px; }
+  }
+  @media (prefers-contrast: more) { :root { --ink: #fff; --ink2: #d6d6dc; --ink3: #bcbcc4; --line: #55555e; --line2: #77777f; } }
+  @media (prefers-reduced-transparency: reduce) { nav { background: #000; backdrop-filter: none; -webkit-backdrop-filter: none; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .art img { animation: none; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<nav aria-label="페이지 메뉴">
+  <div class="in">
+    <a class="logo" href="#top">OUROBOROS</a>
+    <div class="links"><a href="#rules">게임 방법</a><a href="#start">시작하기</a></div>
+    <a class="pill" href="#start">런처 받기</a>
+  </div>
+</nav>
+
+<main id="top">
+<header class="hero">
+  <div class="art"><img src="/ring.webp" width="1600" height="1600" alt="열여섯 색 조각이 저마다 다음 색을 가리키며 이어진 고리"></div>
+  <div class="in">
+    <div class="say">
+      <h1><span class="a">OUROBOROS</span><span class="b">마인크래프트 원형 꼬리잡기</span></h1>
+      <p class="lead">최대 16명이 색 하나씩을 맡아 둥글게 서로를 쫓아요. 앞의 색은 잡고, 뒤의 색은 피하고.</p>
+      <div class="act"><a class="pill hot" id="herodl" href="#start">런처 받기</a><small id="herosz"></small></div>
+    </div>
+    <dl class="facts">
+      <div><dt>서버 주소</dt><dd class="copy"><button type="button" class="addr" id="copy" aria-describedby="copied"><span id="addr"></span><svg class="ico" viewBox="0 0 24 24" role="img" aria-label="주소 복사"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg></button><span id="copied" role="status"></span></dd></div>
+      <div><dt>버전</dt><dd id="mcver">마인크래프트 26.4.1</dd></div>
+      <div><dt>인원</dt><dd>최대 16명</dd></div>
+      <div><dt>런처</dt><dd>윈도우 · 맥</dd></div>
+    </dl>
+  </div>
+</header>
+
+<section id="rules">
+  <div class="in">
+    <div class="sh"><h2>게임 방법</h2><p>색마다 쫓는 색이 하나, 쫓아오는 색이 하나예요. 내가 주황이라면 이렇게 돼요.</p></div>
+    <div class="chase">
+      <div><b>빨강</b><span>나를 쫓아요. 때려도 다치지 않고 뒤로 밀려나기만 해요.</span></div>
+      <div><b>나는 주황</b><span>색 하나를 맡은 주인으로 시작해요.</span></div>
+      <div><b>노랑</b><span>내 목표예요. 주인을 잡으면 그 팀이 모두 내 편이 돼요.</span></div>
+    </div>
+    <div class="rules">
+      <div><h3>정체는 비밀</h3><p>누가 어느 색인지 아무도 알려 주지 않아요. 이름표와 탭 목록, 채팅도 꺼져요.</p></div>
+      <div><h3>잡히면 노예</h3><p>탈락하지 않고 잡은 팀에서 계속 뛰어요. 대신 체력과 공격력이 줄어요.</p></div>
+      <div><h3>심장 소리</h3><p>나를 쫓는 사람이 다가오면 심장 소리가 들려요. 가까울수록 크고 빨라요.</p></div>
+      <div><h3>추적기</h3><p>다이아몬드를 하나 쓰면 목표가 있는 쪽으로 나만 보이는 빛줄기가 생겨요.</p></div>
+      <div><h3>줄어드는 땅</h3><p>월드보더가 단계마다 좁아져요. 끝까지 숨어 있을 수는 없어요.</p></div>
+      <div><h3>마지막 색</h3><p>모두가 한 팀이 되면 그 색이 이겨요.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="in">
+    <div class="sh"><h2>시작하기</h2><p>런처가 Fabric과 시작 화면을 알아서 설치해요. 바뀐 게 있으면 켤 때 맞춰 줘요.</p></div>
+    <div class="notice" id="noticebox" hidden><b>공지</b><span id="notice"></span></div>
+    <div class="osnote" id="osnote" hidden></div>
+    <div class="dl">
+      <div class="dlb" id="win"><div><h3 class="t">윈도우용 런처</h3><p class="m">준비 중</p></div><a class="pill soft" aria-label="윈도우용 런처 받기">받기</a></div>
+      <div class="dlb" id="mac"><div><h3 class="t">맥용 런처</h3><p class="m">준비 중</p></div><a class="pill soft" aria-label="맥용 런처 받기">받기</a></div>
+    </div>
+    <ol class="steps">
+      <li><h3>공식 런처 로그인</h3><p><a href="https://www.minecraft.net/ko-kr/download" target="_blank" rel="noopener">마인크래프트 공식 런처</a>를 설치하고 한 번 로그인해 두세요.</p></li>
+      <li><h3>런처 설치</h3>
+        <p><b>윈도우</b>는 zip을 풀고 실행하세요. 파란 경고 창이 뜨면 <b>추가 정보</b>, <b>실행</b> 순서로 눌러요.</p>
+        <p><b>맥</b>은 dmg를 열어 응용 프로그램으로 끌어다 놓으세요. 안 열리면 시스템 설정의 <b>개인정보 보호 및 보안</b>에서 <b>그래도 열기</b>를 눌러요.</p></li>
+      <li><h3>게임 시작</h3><p><b>게임 시작</b>을 누르면 공식 런처가 열려요. Ouroboros 프로필로 플레이하세요.</p></li>
+    </ol>
+    <p class="plain">런처 없이 들어올 수도 있어요. 마인크래프트 26.4.1의 멀티플레이에 서버 주소를 넣으면 돼요.</p>
+  </div>
+</section>
+</main>
+
+<footer><div class="in"><span>OUROBOROS</span><span>글꼴 Pretendard (SIL OFL 1.1). Mojang, Microsoft와 관련 없는 팬 서버예요.</span></div></footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const getJSON = (p) => fetch(p, {cache: "no-store"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+const mb = (n) => (n / 1048576).toFixed(1) + "MB";
+
+// 들어온 기기 맞히기. iPad 는 맥처럼 보이지만 터치 점 수로 가려낸다.
+const OS = (() => {
+  const ua = navigator.userAgent || "", d = navigator.userAgentData, p = (d && d.platform) || navigator.platform || "";
+  if ((d && d.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Mac/i.test(p + ua) && navigator.maxTouchPoints > 1)) return "mobile";
+  return /Win/i.test(p + ua) ? "win" : /Mac/i.test(p + ua) ? "mac" : "other";
+})();
+const NAMES = {win: "윈도우용", mac: "맥용"};
+if (OS === "mac") $("win").before($("mac"));
+if (!NAMES[OS]) {
+  const b = document.createElement("b");
+  b.textContent = OS === "mobile" ? "휴대폰과 태블릿으로는 플레이할 수 없어요. " : "리눅스용 런처는 아직 없어요. ";
+  $("osnote").append(b, "윈도우나 맥 컴퓨터에서 이 페이지를 열어 주세요.");
+  $("osnote").hidden = false;
+}
+
+getJSON("/download/launcher.json").then(d => {
+  for (const [id, f] of [["win", d.windows], ["mac", d.mac]]) {
+    if (!f) continue;
+    const size = f.file.split(".").pop() + " " + mb(f.size);
+    const get = $(id).querySelector("a");
+    get.href = "/download/" + f.file;
+    $(id).querySelector(".m").textContent = size;
+    if (id !== OS) continue;
+    get.classList.replace("soft", "hot-s");
+    $("herodl").href = get.href; $("herodl").textContent = NAMES[id] + " 런처 받기"; $("herosz").textContent = size;
+  }
+}).catch(() => {});
+
+const showAddress = (s) => { $("addr").textContent = (s && s.host || location.hostname) + (s && s.port && s.port !== 25565 ? ":" + s.port : ""); };
+showAddress();
+getJSON("/manifest.json").then(m => {
+  showAddress(m.server);
+  if (m.minecraft) $("mcver").textContent = "마인크래프트 " + m.minecraft;
+  if (m.notice) { $("notice").textContent = m.notice; $("noticebox").hidden = false; }
+}).catch(() => {});
+
+$("copy").addEventListener("click", async () => {
+  // http 페이지에서는 clipboard API 가 없어서 옛 방법으로 복사한다
+  try { await navigator.clipboard.writeText($("addr").textContent); }
+  catch { const t = document.createElement("textarea"); t.value = $("addr").textContent; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+  $("copied").textContent = "복사했어요"; setTimeout(() => { $("copied").textContent = ""; }, 1500);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "Ouroboros",
+  "host": "",
+  "game_port": 25565,
+  "web_port": 25580,
+  "minecraft": "26.4.1",
+  "fabric_loader": "0.20.1",
+  "memory_gb": 4,
+  "java_args": "",
+  "notice": ""
+}

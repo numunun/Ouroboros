@@ -1,0 +1,44 @@
+// 시작 화면 모드 (Fabric, 클라이언트 전용). 저장소 맨 위의 gradlew 로 빌드한다:
+//   ./gradlew -p client-mod build
+//   ./gradlew -p client-mod runPreview   시작 화면을 실제 게임에서 찍어 본다
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.20.2'
+}
+
+base { archivesName = 'ouroboros-menu' }
+
+sourceSets {
+    preview {
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+}
+
+loom {
+    runs {
+        preview {
+            client()
+            source sourceSets.preview
+        }
+    }
+    mods {
+        ouroboros_menu { sourceSet sourceSets.main }
+        ouroboros_preview { sourceSet sourceSets.preview }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+
+processResources {
+    def version = project.version
+    inputs.property 'version', version
+    filesMatching('fabric.mod.json') { expand 'version': version }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.release = 25
+    it.options.encoding = 'UTF-8'
+}
