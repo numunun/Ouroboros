@@ -2,6 +2,7 @@ package numunun.ouroboros.game
 
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import numunun.ouroboros.config.SettingValues
+import numunun.ouroboros.feature.TrackerRefund
 import numunun.ouroboros.feature.TrackerService
 import numunun.ouroboros.support.TestServices
 import numunun.ouroboros.support.testSettings
@@ -58,7 +59,8 @@ class RevealTest {
     )
 
     private fun services(settings: SettingValues) = TestServices(plugin, settings).also {
-        it.game.registerHook(TrackerService(plugin, it.game, it.holds, it.bodies, it.shrink, settings))
+        val refund = TrackerRefund(plugin, it.game, it.holds, settings)
+        it.game.registerHook(TrackerService(plugin, it.game, it.holds, it.bodies, it.shrink, refund, settings))
     }
 
     private fun watchers() = listOf("A", "B").mapIndexed { i, name ->

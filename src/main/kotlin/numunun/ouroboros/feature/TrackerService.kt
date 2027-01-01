@@ -51,6 +51,7 @@ class TrackerService(
     private val holds: RespawnHoldService,
     private val bodies: LogoutBodyService,
     private val shrink: BorderShrinkService,
+    private val refund: TrackerRefund,
     private val settings: SettingValues,
 ) : Listener, GameLifecycleListener {
 
@@ -129,6 +130,7 @@ class TrackerService(
         }
 
         val hand = player.inventory.itemInMainHand
+        refund.record(player.uniqueId, targetId, hand.type)
         hand.amount = hand.amount - 1
 
         player.sendMessage(Messages.trackerStarted(pointer))

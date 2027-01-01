@@ -102,6 +102,14 @@ object Keys {
         "tracker.glow-seconds", IntType(0..60), 10,
         "경보 거리 안에서 추적기를 쓰면 목표가 사용자에게만 발광하는 시간(초). 0 이면 끈다",
     )
+    val TRACKER_REFUND_PERCENT = define(
+        "tracker.refund-percent", IntType(0..100), 33,
+        "목표가 나가서 돌아오지 않으면 그 목표에게 쓴 추적기 아이템을 돌려주는 비율(%). 개수는 반올림한다. 0 이면 끈다",
+    )
+    val TRACKER_REFUND_AFTER = define(
+        "tracker.refund-after-seconds", IntType(1..600), 60,
+        "목표가 나가고 이 시간이 지나면 돌아오지 않는 것으로 보고 돌려준다(초)",
+    )
 
     // ── 노예 ──────────────────────────────────────────────
 

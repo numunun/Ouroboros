@@ -131,6 +131,9 @@ object Messages {
 
     val TRACKER_UNREACHABLE: Component = warn("목표가 추적할 수 없는 차원에 있습니다. 아이템은 그대로입니다.")
 
+    fun trackerRefunded(count: Int): Component =
+        good("쫓던 목표가 돌아오지 않아 추적기에 쓴 아이템을 ${count}개 돌려받았습니다.")
+
     fun trackerStarted(pointer: Pointer): Component = when (pointer) {
         is Pointer.Exact -> info("목표 방향을 가리킵니다.")
         is Pointer.Portal -> info("목표가 이 차원을 떠난 포탈을 가리킵니다.")

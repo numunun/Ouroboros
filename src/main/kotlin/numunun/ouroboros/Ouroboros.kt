@@ -10,6 +10,7 @@ import numunun.ouroboros.feature.NameTagHider
 import numunun.ouroboros.feature.PacketGlow
 import numunun.ouroboros.feature.ProximityAlarm
 import numunun.ouroboros.feature.TabHider
+import numunun.ouroboros.feature.TrackerRefund
 import numunun.ouroboros.feature.TrackerService
 import numunun.ouroboros.game.BorderRescueService
 import numunun.ouroboros.game.BorderSetup
@@ -79,7 +80,10 @@ class Ouroboros : JavaPlugin() {
         val rescue = BorderRescueService(this, game, shrink, ground, holds, combat, settings)
         game.registerHook(rescue)
 
-        val tracker = TrackerService(this, game, holds, bodies, shrink, settings)
+        val refund = TrackerRefund(this, game, holds, settings)
+        game.registerHook(refund)
+
+        val tracker = TrackerService(this, game, holds, bodies, shrink, refund, settings)
         game.registerHook(tracker)
         game.registerHook(ProximityAlarm(this, game, holds, rescue, settings))
 
