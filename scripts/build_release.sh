@@ -108,8 +108,8 @@ with timeout of 20 seconds
     set icon size of opts to 96
     set text size of opts to 13
     set background picture of opts to file ".background:dmg.tiff"
-    set position of item "$NAME.app" of container window to {485, 210}
-    set position of item "응용 프로그램" of container window to {650, 210}
+    set position of item "$NAME.app" of container window to {485, 224}
+    set position of item "응용 프로그램" of container window to {650, 224}
     update without registering applications
     delay 1
     close
@@ -117,7 +117,7 @@ with timeout of 20 seconds
 end timeout
 OSA
 sync; hdiutil detach -quiet "$MNT" || { sleep 2; hdiutil detach -force -quiet "$MNT"; }
-hdiutil convert -quiet "$TMP/rw.dmg" -format UDZO -imagekey zlib-level=9 -ov -o "$WEB/download/$NAME-Mac.dmg"
+hdiutil convert -quiet "$TMP/rw.dmg" -format ULMO -ov -o "$WEB/download/$NAME-Mac.dmg"
 python3 - "$WEB/download" "$VER" "$NAME" <<'PY'
 import json, os, sys
 folder, version, name = sys.argv[1:]
@@ -133,7 +133,7 @@ SERVER="$NAME Server"
 rm -f "$TMP/win/"*
 windows_exe host "$SERVER" "$HLD" -tags payload
 mac_app host "$SERVER" ouroboros-server io.github.numunun.ouroboros.server "$TMP/server" "$HLD" -tags payload
-(cd "$TMP/win" && zip -qr "$OUT/server/$NAME-Server-Windows.zip" .)
+(cd "$TMP/win" && zip -9 -qr "$OUT/server/$NAME-Server-Windows.zip" .)
 ditto -c -k --keepParent "$TMP/server/$SERVER.app" "$OUT/server/$NAME-Server-Mac.zip"
 mkdir -p "$ROOT/build/app"; rm -rf "$ROOT/build/app/"*.app; cp -R "$APP" "$TMP/server/$SERVER.app" "$ROOT/build/app/"   # 이 맥에서 시험할 때 쓴다
 rm -rf "$TMP"
