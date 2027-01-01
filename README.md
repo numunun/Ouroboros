@@ -24,7 +24,7 @@
 | Java | 25 |
 | ProtocolLib | 26.4.1 지원 빌드 (선택) |
 
-ProtocolLib은 추적기 발광에만 씁니다. 없으면 발광만 꺼지고 나머지는 그대로 동작합니다.
+ProtocolLib은 추적기 발광에만 씁니다. 없으면 발광만 꺼지고 나머지는 그대로 동작합니다. 정식 버전 5.4.0은 26.4.1을 지원하지 않아 [개발 빌드](https://github.com/dmulloy2/ProtocolLib/releases/tag/dev-build)를 씁니다. 서버 프로그램에는 진짜 서버에서 시험한 `5.5.0-SNAPSHOT-aeb7494`가 들어 있어 알아서 넣어 줍니다.
 
 ## 설치
 
@@ -451,7 +451,7 @@ scripts/test_launcher.py                 # 빌드한 런처를 가짜 마인크�
 
 ## 알려진 제한
 
-- 추적기 발광은 ProtocolLib 개발 빌드에 의존합니다.
+- 추적기 발광은 ProtocolLib 개발 빌드에 의존합니다. 새 빌드로 바꿀 때는 진짜 서버에서 시험한 뒤 `scripts/build_release.sh`의 확인값을 바꿉니다.
 - 게임 중에는 위치 표시줄을 전원 끕니다. 주인과 노예의 방향은 사이드바로 대신합니다.
 - `/tpa`, `/tpaccept`, `/tpdeny`는 EssentialsX 같은 다른 플러그인의 같은 이름 명령과 겹칠 수 있습니다.
 - 침대, 리스폰 앵커, 엔드 크리스탈 폭발은 직접 킬로 잡히지 않습니다. 직전에 정당하게 때린 기록이 있을 때만 간접 킬로 인정됩니다.

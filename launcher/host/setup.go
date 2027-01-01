@@ -138,14 +138,19 @@ func (h *Host) installPayload() error {
 	}
 	plugins := h.server("plugins")
 	var jar string
+	own := ownProtocolLib(plugins)
 	for _, f := range z.File {
 		if f.FileInfo().IsDir() {
 			continue
 		}
 		dest := filepath.Join(plugins, "Ouroboros", filepath.FromSlash(f.Name)) // web/...
 		if !strings.Contains(f.Name, "/") {
-			jar = f.Name
 			dest = filepath.Join(plugins, f.Name)
+			if f.Name != protocolLib {
+				jar = f.Name
+			} else if own {
+				continue
+			}
 		}
 		if !filepath.IsLocal(filepath.FromSlash(f.Name)) {
 			return fmt.Errorf("잘못된 경로: %s", f.Name)
@@ -183,6 +188,19 @@ func (h *Host) installPayload() error {
 		}
 	}
 	return nil
+}
+
+const protocolLib = "ProtocolLib.jar"
+
+// ownProtocolLib: 운영자가 다른 이름으로 직접 넣은 ProtocolLib 이 있으면 그것을 쓴다. 둘이 같이 있으면 겹친다.
+func ownProtocolLib(plugins string) bool {
+	found, _ := filepath.Glob(filepath.Join(plugins, "ProtocolLib*.jar"))
+	for _, p := range found {
+		if filepath.Base(p) != protocolLib {
+			return true
+		}
+	}
+	return false
 }
 
 // defaults 는 처음 만들 때만 설정 파일을 쓴다. 나머지 항목은 서버와 플러그인이 켜지면서 채운다.

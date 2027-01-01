@@ -30,5 +30,8 @@ launcher/host/*.syso
 # 서버 프로그램에 넣는 플러그인과 웹사이트 묶음 (빌드할 때 만든다)
 launcher/host/payload.zip
 
+# 서버 프로그램에 넣는 ProtocolLib (빌드할 때 받는다)
+libs
+
 # 파이썬 임시 파일
 __pycache__

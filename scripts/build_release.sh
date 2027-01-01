@@ -14,6 +14,17 @@ KEY="$ROOT/secrets/launcher_ed25519.key"
 TMP="$ROOT/build/release-tmp"; OUT="$ROOT/build/release"; WEB="$OUT/web"
 rm -rf "$TMP" "$OUT"; mkdir -p "$TMP/win" "$TMP/mac" "$WEB/download" "$WEB/files/mods" "$OUT/server"
 
+# 추적기 발광에 쓰는 ProtocolLib. 진짜 서버에서 시험한 파일만 넣는다.
+# 개발 버전은 같은 주소의 파일이 계속 바뀐다. 새것을 쓰려면 시험한 뒤 아래 확인값을 바꾼다.
+PLIB="$ROOT/libs/ProtocolLib.jar"
+PLIB_SHA=f6f38464909815453005a28ce621fea43539ad6a76b7aa3041c52a7ee8018937   # 5.5.0-SNAPSHOT-aeb7494
+if [ ! -f "$PLIB" ]; then
+  mkdir -p "$ROOT/libs"
+  curl -fsSL -o "$PLIB.part" https://github.com/dmulloy2/ProtocolLib/releases/download/dev-build/ProtocolLib.jar
+  mv "$PLIB.part" "$PLIB"
+fi
+[ "$(shasum -a 256 "$PLIB" | cut -d' ' -f1)" = "$PLIB_SHA" ] || { echo "libs/ProtocolLib.jar 가 시험한 파일과 다릅니다"; exit 1; }
+
 echo "[1/5] 플러그인과 시작 화면 모드"
 ./gradlew -q build
 ./gradlew -q -p client-mod build
@@ -116,8 +127,8 @@ PY
 
 echo "[5/5] 서버 프로그램"
 # 플러그인과 웹사이트를 통째로 넣는다. 운영자는 이 프로그램 하나만 있으면 된다.
-(cd "$OUT" && rm -f "$ROOT/launcher/host/payload.zip" && zip -qr "$ROOT/launcher/host/payload.zip" "$(basename "$JAR")" web)
-HLD="-s -w -X main.host=${HOST#-} -X main.version=$VER -X main.webPort=$PORT -X main.minecraft=$(python3 -c "import json; print(json.load(open('$ROOT/distribution.json'))['minecraft'])")"
+(cd "$OUT" && rm -f "$ROOT/launcher/host/payload.zip" && zip -qr "$ROOT/launcher/host/payload.zip" "$(basename "$JAR")" web && zip -qj "$ROOT/launcher/host/payload.zip" "$PLIB")
+HLD="-s -w -X main.host=${HOST#-} -X main.version=$VER-$(date +%H%M) -X main.webPort=$PORT -X main.minecraft=$(python3 -c "import json; print(json.load(open('$ROOT/distribution.json'))['minecraft'])")"
 SERVER="$NAME Server"
 rm -f "$TMP/win/"*
 windows_exe host "$SERVER" "$HLD" -tags payload
