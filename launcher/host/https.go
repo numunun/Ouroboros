@@ -37,6 +37,17 @@ type secure struct {
 	stop    context.CancelFunc
 }
 
+// acmeClient: 그냥 두면 발급 한도에 걸렸을 때 이유도 알리지 않고 5분을 기다린다.
+// 한도는 바로 돌려받아 화면에 보여 주고, 언제 다시 할지는 certRetry 가 정한다.
+func acmeClient(directory string) *acme.Client {
+	return &acme.Client{DirectoryURL: directory, RetryBackoff: func(n int, _ *http.Request, res *http.Response) time.Duration {
+		if res != nil && res.StatusCode == http.StatusTooManyRequests || n > 5 {
+			return 0
+		}
+		return time.Duration(n) * time.Second
+	}}
+}
+
 // certDomain: 인증서를 받을 수 있는 이름이면 그대로, 아니면 ""
 func certDomain(host string) string {
 	if net.ParseIP(host) != nil || !strings.Contains(host, ".") {
@@ -60,6 +71,7 @@ func (h *Host) secureOn() error {
 		Prompt:     autocert.AcceptTOS, // 운영자가 화면에서 동의한 다음에만 여기까지 온다
 		HostPolicy: autocert.HostWhitelist(domain),
 		Cache:      autocert.DirCache(filepath.Join(h.dir, "certs")),
+		Client:     acmeClient(autocert.DefaultACMEDirectory),
 	}}
 	s.ctx, s.stop = context.WithCancel(context.Background())
 
@@ -221,8 +233,9 @@ func certRetry(err error, now time.Time) (time.Duration, string) {
 		if wait <= 0 {
 			wait = 30 * time.Minute
 		}
-		// 한도가 비는 순간 다른 사람과 겹치지 않게 조금 어긋난다
-		wait = min(max(wait, time.Minute), 3*time.Hour) + rand.N(time.Minute)
+		// 한 자리가 비면 먼저 청한 사람이 받는다. 알려 준 때를 넘기자마자 청한다.
+		// 1분보다 일찍은 안 된다. autocert 가 실패를 1분 동안 기억해서 청하지도 않고 돌려준다.
+		wait = min(max(wait, time.Minute), 4*time.Hour) + time.Second + rand.N(2*time.Second)
 		return wait, "이 주소(kro.kr)를 쓰는 사람이 많아 지금은 인증서를 받을 수 없어요."
 	}
 	switch {
