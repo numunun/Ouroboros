@@ -21,10 +21,11 @@
   :focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
 
   .ring { position: absolute; right: 14px; top: 50%; width: min(88vh, 55vw); aspect-ratio: 1; transform: translateY(-50%); }
-  .ring img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .15; filter: grayscale(1); transition: opacity .5s, filter .5s, transform .5s cubic-bezier(.3,1.4,.5,1); transform: scale(.97); }
-  .ring img.on { opacity: 1; filter: none; transform: none; }
-  .ring.wait img { animation: wait 1.6s linear infinite; animation-delay: calc(var(--i) * .1s - 1.6s); }
-  @keyframes wait { 0%, 30%, 100% { opacity: .15; } 12% { opacity: .75; } }
+  .ring img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s, transform .5s cubic-bezier(.3,1.4,.5,1); transform: scale(.97); }
+  .ring img.off { opacity: .17; transform: none; }
+  .ring img.on { opacity: 1; transform: none; }
+  .ring.wait img:not(.off) { filter: grayscale(1); animation: wait 1.6s linear infinite; animation-delay: calc(var(--i) * .1s - 1.6s); }
+  @keyframes wait { 0%, 30%, 100% { opacity: 0; } 12% { opacity: .7; } }
   #center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
   #center b { font-weight: 900; font-size: clamp(38px, 5.2vw, 62px); line-height: 1.05; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
   #center span { color: var(--ink2); }
@@ -83,7 +84,7 @@
   @media (max-height: 640px) { #knocks { max-height: 56px; } #knocks:not([hidden]) ~ #where p { display: none; } }
   @media (prefers-contrast: more) { :root { --ink: #fff; --ink2: #d6d6dc; --ink3: #bcbcc4; --line2: #8a8a92; } .sheet { background: #1e1e22; } }
   @media (prefers-reduced-transparency: reduce) { .sheet { background: #1e1e22; -webkit-backdrop-filter: none; backdrop-filter: none; } }
-  @media (prefers-reduced-motion: reduce) { .sheet, #ask > div, .ring.wait img { animation: none; } .ring img { transition: none; } .ring.wait img { opacity: .4; } }
+  @media (prefers-reduced-motion: reduce) { .sheet, #ask > div, .ring.wait img:not(.off) { animation: none; } .ring img { transition: none; } .ring.wait .off { opacity: .4; } }
 </style>
 </head>
 <body>
@@ -118,6 +119,7 @@
 <div class="sheet" id="sheet" role="group" aria-label="설정" hidden>
   <div><label class="k" for="mem">메모리<small>다음에 켤 때부터 적용돼요</small></label><select id="mem"></select></div>
   <div><span class="k">월드 백업<small id="backup"></small></span><button class="mini" id="dobackup">지금 백업</button></div>
+  <div id="httpsrow" hidden><span class="k">https 주소<small id="httpsnote"></small></span><button class="mini" id="https"></button></div>
   <div><span class="k">서버 폴더<small>월드, 설정, 플러그인</small></span><button class="mini" id="folder">열기</button></div>
   <div><span class="k">Paper<small id="paper"></small></span><button class="mini" id="update">새 버전 확인</button></div>
   <div><span class="k">프로그램 버전</span><span id="ver"></span></div>
@@ -129,6 +131,7 @@
 </div>
 <div id="ask" hidden><div role="alertdialog" aria-labelledby="askt" aria-describedby="askx">
   <h2 id="askt"></h2><p id="askx"></p>
+  <p id="askmore" hidden><button type="button" class="link" id="askterms">이용 약관 보기</button></p>
   <div class="row"><button class="pill" id="askyes"></button><button class="pill hot" id="askno">계속 켜 두기</button></div>
 </div></div>
 
@@ -139,6 +142,7 @@ const post = (path, body) => fetch(path, {method: "POST", headers: {"X-Token": T
 let last = {}, asking = "", flash = "", drawn = "", knocking = "";
 
 // 자리 16개와 가운데 글자
+$("ring").insertAdjacentHTML("beforeend", '<img class="off" src="/seg/off.webp" alt="">');
 for (let i = 0; i < 16; i++) { const m = new Image(); m.src = `/seg/${i}.webp`; m.alt = ""; m.style.setProperty("--i", i); $("ring").append(m); }
 $("ring").insertAdjacentHTML("beforeend", '<div id="center"><div><b></b><br><span></span></div></div>');
 
@@ -172,6 +176,7 @@ const ASK = {
   stop: ["게임 중이에요", "지금까지의 게임을 저장하고 서버를 꺼요. 나중에 이어 할 수 있어요.", "서버 끄기", () => post("/api/stop")],
   game: ["게임을 중단할까요?", "지금까지의 게임을 저장하고 멈춰요. 나중에 이어 할 수 있어요.", "중단하기", () => post("/api/game", {what: "stop"}), "계속하기"],
   new: ["새 게임을 시작할까요?", "이어 할 수 있던 지난 게임은 새 게임으로 바뀌어요.", "새로 시작", () => post("/api/game", {what: "start"}), "취소"],
+  https: ["https 주소를 켤까요?", "Let's Encrypt에서 무료 인증서를 받아요. 켜면 Let's Encrypt 이용 약관에 동의하게 돼요. 공유기에서 443번(TCP)이 이 컴퓨터로 열려 있어야 해요.", "동의하고 켜기", () => post("/api/https", {on: true}), "취소"],
 };
 
 function render(s) {
@@ -193,7 +198,7 @@ function render(s) {
 
   // 고리: 들어온 사람 수만큼 켜진다. 게임 중에는 인원과 상관없이 모두 켠다.
   const on = s.phase === "on", lit = on ? (s.in_game ? 16 : s.players.length) : 0;
-  [...$("ring").querySelectorAll("img")].forEach((m, i) => m.classList.toggle("on", i < lit));
+  [...$("ring").querySelectorAll("img:not(.off)")].forEach((m, i) => m.classList.toggle("on", i < lit));
   $("ring").classList.toggle("wait", ["preparing", "starting", "stopping"].includes(s.phase));
   const [big, small] = on ? (s.in_game ? ["게임 중", ""] : [s.players.length + "명", "들어옴"]) : s.phase === "off" ? ["꺼짐", ""] : ["", ""];
   $("center").querySelector("b").textContent = big; $("center").querySelector("span").textContent = small;
@@ -212,9 +217,10 @@ function render(s) {
   }
 
   $("where").hidden = !on;
-  $("addr").textContent = s.address + (s.game_port === "25565" ? "" : ":" + s.game_port);
-  $("site").textContent = `http://${s.address}:${s.web_port}`;
-  $("portnote").textContent = `같은 공유기에서 쓰는 주소예요. 밖에서 들어오려면 공유기에서 ${s.game_port}, ${s.web_port}번(TCP)을 이 컴퓨터로 열고 바깥 주소를 알려 주세요.`;
+  const at = s.host || s.address, port = s.game_port === "25565" ? "" : ":" + s.game_port;
+  $("addr").textContent = at + port;
+  $("site").textContent = s.https === "on" ? `https://${s.host}` : `http://${at}:${s.web_port}`;
+  $("portnote").textContent = s.host ? `같은 공유기에서 이 주소로 안 들어와지면 ${s.address}${port}로 들어오세요.` : `같은 공유기에서 쓰는 주소예요. 밖에서 들어오려면 공유기에서 ${s.game_port}, ${s.web_port}번(TCP)을 이 컴퓨터로 열고 바깥 주소를 알려 주세요.`;
 
   if (!$("mem").length) for (const gb of [2, 3, 4, 6, 8, 10, 12, 16, 24, 32]) if (!s.total_gb || gb <= Math.max(2, s.total_gb - 2)) $("mem").add(new Option(gb + "GB", gb));
   if (document.activeElement !== $("mem")) {
@@ -223,6 +229,9 @@ function render(s) {
   }
   $("backup").textContent = s.backup ? "마지막 " + s.backup : "아직 없음. 켤 때마다 자동으로 해요";
   $("dobackup").disabled = busyBackup || !["off", "on"].includes(s.phase);
+  $("httpsrow").hidden = !s.host;
+  $("httpsnote").textContent = s.https_note || "웹사이트 주소를 자물쇠로 보호해요";
+  $("https").textContent = s.https ? "끄기" : "켜기";
   $("paper").textContent = s.paper || "아직 없음";
   $("update").disabled = s.phase !== "off";
   $("ver").textContent = s.version;
@@ -238,7 +247,7 @@ function render(s) {
 
   const kind = s.confirm ? "close" : asking;
   if ($("ask").hidden === !!kind) { $("ask").hidden = !kind; if (kind) $("askno").focus(); }
-  if (kind) { $("askt").textContent = ASK[kind][0]; $("askx").textContent = ASK[kind][1]; $("askyes").textContent = ASK[kind][2]; $("askno").textContent = ASK[kind][4] || "계속 켜 두기"; }
+  if (kind) { $("askmore").hidden = kind !== "https"; $("askt").textContent = ASK[kind][0]; $("askx").textContent = ASK[kind][1]; $("askyes").textContent = ASK[kind][2]; $("askno").textContent = ASK[kind][4] || "계속 켜 두기"; }
 }
 let busyBackup = false, cmdError = "";
 const poll1 = async () => { try { render(await (await fetch("/api/state?t=" + T)).json()); } catch {} };
@@ -262,6 +271,8 @@ addEventListener("keydown", (e) => {
 document.querySelectorAll("[data-copy]").forEach(b => { b.onclick = () => navigator.clipboard.writeText($(b.dataset.copy).textContent).then(() => { b.textContent = "복사됨"; setTimeout(() => { b.textContent = "복사"; }, 1400); }); });
 $("mem").onchange = () => { post("/api/memory", {gb: +$("mem").value}); $("mem").blur(); };
 $("dobackup").onclick = () => { busyBackup = true; $("dobackup").textContent = "백업하는 중"; render(last); post("/api/backup").catch(e => { flash = e.message; }).finally(() => { busyBackup = false; $("dobackup").textContent = "지금 백업"; poll1(); }); };
+$("https").onclick = () => { if (last.https) return act("/api/https", {on: false})(); open(""); ask("https"); };
+$("askterms").onclick = () => post("/api/open", {what: "letsencrypt"});
 $("folder").onclick = () => post("/api/open", {what: "folder"});
 $("update").onclick = () => { open(""); act("/api/paper")(); };
 $("cmdform").onsubmit = (e) => { e.preventDefault(); cmdError = ""; post("/api/command", {text: $("cmd").value}).then(() => { $("cmd").value = ""; poll1(); }, x => { cmdError = x.message; render(last); }); };

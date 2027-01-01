@@ -1,6 +1,6 @@
 {
   "name": "Ouroboros",
-  "host": "",
+  "host": "ouroboros.kro.kr",
   "game_port": 25565,
   "web_port": 25580,
   "minecraft": "26.4.1",

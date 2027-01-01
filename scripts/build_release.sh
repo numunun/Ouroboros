@@ -117,7 +117,7 @@ PY
 echo "[5/5] 서버 프로그램"
 # 플러그인과 웹사이트를 통째로 넣는다. 운영자는 이 프로그램 하나만 있으면 된다.
 (cd "$OUT" && rm -f "$ROOT/launcher/host/payload.zip" && zip -qr "$ROOT/launcher/host/payload.zip" "$(basename "$JAR")" web)
-HLD="-s -w -X main.version=$VER -X main.webPort=$PORT -X main.minecraft=$(python3 -c "import json; print(json.load(open('$ROOT/distribution.json'))['minecraft'])")"
+HLD="-s -w -X main.host=${HOST#-} -X main.version=$VER -X main.webPort=$PORT -X main.minecraft=$(python3 -c "import json; print(json.load(open('$ROOT/distribution.json'))['minecraft'])")"
 SERVER="$NAME Server"
 rm -f "$TMP/win/"*
 windows_exe host "$SERVER" "$HLD" -tags payload

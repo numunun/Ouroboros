@@ -43,6 +43,8 @@ windows_icon(LAUNCHER / "assets/icon_1024.png", LAUNCHER / "assets/icon.ico")
 windows_icon(LAUNCHER / "host/assets/icon_1024.png", LAUNCHER / "host/assets/icon.ico")
 
 # 서버 프로그램: 들어온 사람 수만큼 켜지는 고리 조각 16개. 겹치면 고리 하나가 된다.
+# 꺼진 고리는 통째로 한 장이다. 조각을 반투명하게 겹치면 겹친 자리가 비치고 색마다 밝기가 달라 보인다.
+render(LAUNCHER / "host/seg/off.webp", size=840, ss=3, tilt=0, zoom=0.83, quality=0.9, gray=1)
 for i in range(16):
     render(LAUNCHER / f"host/seg/{i}.webp", size=840, ss=3, tilt=0, zoom=0.83, quality=0.86, hide=ALL - (1 << i))
 

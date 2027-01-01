@@ -2,6 +2,7 @@
 <!-- 색 고리 그림의 원본. brand/render_all.py 가 이 파일을 크롬으로 그려 그림 파일로 저장한다.
      색 순서는 ChainColor 의 선언 순서와 같다. 게임 상황과는 상관없는 고정된 그림이다.
      ?size=한 변 픽셀  &ss=표본(1~4)  &tilt=기울기(0이면 정면)  &zoom=확대  &fat=굵기  &spin=시계 방향으로 몇 칸 돌릴지
+     &gray=1 이면 모든 조각을 같은 회색으로
      &hide=뺄 조각 (번호마다 2의 거듭제곱을 더한 값. 주황만 빼면 2) -->
 <html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}canvas{display:block}</style></head><body>
 <canvas id="c"></canvas><pre id="out" hidden></pre>
@@ -93,7 +94,7 @@ void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(v*2.0
   gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p); gl.useProgram(p);
   const u = (n) => gl.getUniformLocation(p, n);
   const lin = (h) => [0, 2, 4].map(i => Math.pow(parseInt(h.substr(i, 2), 16) / 255, 2.2));
-  gl.uniform3fv(u("uCol"), COLORS.flatMap(lin)); gl.uniform2f(u("uRes"), size, size);
+  gl.uniform3fv(u("uCol"), COLORS.map(c => num("gray", 0) ? "a2a3a8" : c).flatMap(lin)); gl.uniform2f(u("uRes"), size, size);
   gl.uniform1f(u("uTilt"), num("tilt", 0.62)); gl.uniform1f(u("uZoom"), num("zoom", 0.86)); gl.uniform1f(u("uFat"), num("fat", 1)); gl.uniform1f(u("uSpin"), num("spin", 0)); gl.uniform1i(u("uSS"), ss); gl.uniform1i(u("uHide"), num("hide", 0));
   gl.viewport(0, 0, size, size); gl.enable(gl.SCISSOR_TEST);
   const T = 160;  // 조각으로 나눠 그려서 그래픽 장치가 오래 멈추지 않게 한다

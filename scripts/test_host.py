@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """빌드한 맥용 서버 프로그램을 처음부터 끝까지 시험한다. 먼저 scripts/build_release.sh.
 진짜 Paper 대신 FakePaper.java 를 쓰고, 모두 임시 폴더에서 한다. 사용: scripts/test_host.py [장면마다 부를 명령]"""
-import hashlib, http.server, json, os, pathlib, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
+import functools, hashlib, http.server, json, os, pathlib, signal, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HOME = pathlib.Path(os.environ.get("JAVA_HOME") or subprocess.check_output(["/usr/libexec/java_home", "-v", "25"], text=True).strip())
 T = pathlib.Path(tempfile.mkdtemp(prefix="ouroboros-host-"))
 SERVER = T / "data/server"
-GAME, WEB = 25591, 25590
+GAME, WEB, TLS, PLAIN = 25591, 25590, 25589, 25588
 failed = 0
 
 
@@ -36,6 +36,11 @@ subprocess.run([HOME / "bin/jar", "cfe", T / "paper.jar", "FakePaper", "-C", T /
 jar = (T / "paper.jar").read_bytes()
 
 
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
 class Api(http.server.BaseHTTPRequestHandler):
     builds = [101, 102]
 
@@ -62,8 +67,21 @@ threading.Thread(target=api.serve_forever, daemon=True).start()
 (SERVER / "plugins/Ouroboros/config.yml").write_text(f"web:\n  enabled: true\n  port: {WEB}\n")
 (SERVER / "plugins/Ouroboros-0.9.0.jar").write_text("옛 플러그인")
 
-env = {**os.environ, "OB_DATA_DIR": str(T / "data"), "OB_NO_WINDOW": "1", "OB_PAPER_API": f"http://127.0.0.1:{api.server_port}", "JAVA_HOME": str(HOME)}
+env = {**os.environ, "OB_DATA_DIR": str(T / "data"), "OB_NO_WINDOW": "1", "OB_HOST": "play.example.test", "OB_HTTPS_PORTS": f"{TLS},{PLAIN}", "OB_PAPER_API": f"http://127.0.0.1:{api.server_port}", "JAVA_HOME": str(HOME)}
 lock = T / "data/host.lock"
+
+# 진짜 인증 기관에 청하지 않게, 받아 둔 것처럼 인증서를 미리 넣어 둔다
+(T / "data/certs").mkdir()
+subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "80", "-subj", "/CN=play.example.test",
+                "-addext", "subjectAltName=DNS:play.example.test", "-keyout", T / "key8.pem", "-out", T / "cert.pem"], check=True, capture_output=True)
+subprocess.run(["openssl", "ec", "-in", T / "key8.pem", "-out", T / "key.pem"], check=True, capture_output=True)
+(T / "data/certs/play.example.test").write_text((T / "key.pem").read_text() + (T / "cert.pem").read_text())
+
+
+def curl(url, *options):
+    """play.example.test 를 이 컴퓨터로 돌려서 연다. 인증서도 확인한다."""
+    return subprocess.run(["curl", "-sS", "-m", "5", "--cacert", T / "cert.pem", "--resolve", f"play.example.test:{TLS}:127.0.0.1",
+                           "--resolve", f"play.example.test:{PLAIN}:127.0.0.1", *options, url], capture_output=True, text=True).stdout
 
 
 def launch():
@@ -126,7 +144,25 @@ try:
     for name in ("Alex", "Noor", "Efe", "Zuri"):
         post("/api/command", text="/join " + name)
     reach("다섯 명", lambda s: len(s["players"]) == 5 and not s["bad"])
+    check("정해 둔 주소를 보여 줌", state()["host"] == "play.example.test")
     scene("lobby")
+
+    check("https는 켜기 전에는 꺼져 있음", state()["https"] == "" and curl(f"https://play.example.test:{TLS}/") == "")
+    post("/api/https", on=True)
+    reach("https 켜짐", lambda s: s["https"] == "on")
+    code = ("-o", "/dev/null", "-w", "%{http_code} %{redirect_url}")
+    check("웹사이트가 없으면 꺼졌다고 알림", "꺼져" in curl(f"https://play.example.test:{TLS}/"))
+    site = http.server.ThreadingHTTPServer(("127.0.0.1", WEB), functools.partial(Quiet, directory=ROOT / "build/release/web"))
+    threading.Thread(target=site.serve_forever, daemon=True).start()
+    check("https로 웹사이트", curl(f"https://play.example.test:{TLS}/manifest.json") == (ROOT / "build/release/web/manifest.json").read_text())
+    check("http는 https로 보냄", curl(f"http://play.example.test:{PLAIN}/a", *code) == "302 https://play.example.test/a", curl(f"http://play.example.test:{PLAIN}/a", *code))
+    check("https는 읽기만", curl(f"https://play.example.test:{TLS}/", *code, "-d", "x").startswith("405"))
+    site.shutdown(), site.server_close()
+    scene("https")
+    check("https 선택을 기억함", json.loads((T / "data/host.json").read_text())["https"])
+    post("/api/https", on=False)
+    check("https 끄기", state()["https"] == "" and curl(f"https://play.example.test:{TLS}/") == "")
+    scene("nohttps")
     post("/api/command", text="echo 한글 확인")
     reach("한글 명령과 출력", lambda s: any(l.endswith(" 한글 확인") and "echo" not in l for l in s["log"]))
     post("/api/game", what="start")

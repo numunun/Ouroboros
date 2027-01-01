@@ -36,6 +36,7 @@ var (
 	version   = "dev"
 	minecraft = "26.4.1"
 	webPort   = "25580"
+	host      = "" // distribution.json 의 host. 비어 있으면 같은 공유기에서 쓰는 주소만 보여 준다
 )
 
 //go:embed index.html
@@ -47,7 +48,8 @@ var segFS embed.FS
 const maxPlayers = 16
 
 type Config struct {
-	MemoryGB int `json:"memory_gb"`
+	MemoryGB int  `json:"memory_gb"`
+	HTTPS    bool `json:"https"` // 운영자가 Let's Encrypt 약관에 동의하고 켬
 }
 
 type Host struct {
@@ -67,29 +69,33 @@ type Host struct {
 	stop    bool          // 운영자가 끄라고 함. 다시 켜지 않는다
 	asked   time.Time     // 게임 시작이나 이어하기를 누른 시각
 	waiters map[chan string]bool
+	secure  *secure // https 를 켰을 때만
 }
 
 type State struct {
-	Phase    string   `json:"phase"` // setup off preparing starting on stopping
-	Message  string   `json:"message"`
-	Bad      bool     `json:"bad"`
-	Done     int64    `json:"done"`
-	Total    int64    `json:"total"`
-	InGame   bool     `json:"in_game"`
-	Saved    bool     `json:"saved"`   // 이어 갈 수 있는 게임이 있음
-	Players  []string `json:"players"` // 게임 중에는 비운다
-	Knocks   []string `json:"knocks"`  // 들어오려다 거절된 사람
-	Max      int      `json:"max"`
-	Address  string   `json:"address"`
-	GamePort string   `json:"game_port"`
-	WebPort  string   `json:"web_port"`
-	MemoryGB int      `json:"memory_gb"`
-	TotalGB  int      `json:"total_gb"`
-	Paper    string   `json:"paper"`
-	Version  string   `json:"version"`
-	Backup   string   `json:"backup"`
-	Confirm  bool     `json:"confirm"` // 서버가 켜진 채 창을 닫아서 물어보는 중
-	Log      []string `json:"log"`
+	Phase     string   `json:"phase"` // setup off preparing starting on stopping
+	Message   string   `json:"message"`
+	Bad       bool     `json:"bad"`
+	Done      int64    `json:"done"`
+	Total     int64    `json:"total"`
+	InGame    bool     `json:"in_game"`
+	Saved     bool     `json:"saved"`   // 이어 갈 수 있는 게임이 있음
+	Players   []string `json:"players"` // 게임 중에는 비운다
+	Knocks    []string `json:"knocks"`  // 들어오려다 거절된 사람
+	Max       int      `json:"max"`
+	Address   string   `json:"address"` // 같은 공유기에서
+	Host      string   `json:"host"`    // 어디서나. 아직 정하지 않았으면 비어 있다
+	GamePort  string   `json:"game_port"`
+	WebPort   string   `json:"web_port"`
+	MemoryGB  int      `json:"memory_gb"`
+	TotalGB   int      `json:"total_gb"`
+	Paper     string   `json:"paper"`
+	Version   string   `json:"version"`
+	Backup    string   `json:"backup"`
+	HTTPS     string   `json:"https"` // "" 꺼짐, wait 받는 중, fail 못 받음, on
+	HTTPSNote string   `json:"https_note"`
+	Confirm   bool     `json:"confirm"` // 서버가 켜진 채 창을 닫아서 물어보는 중
+	Log       []string `json:"log"`
 }
 
 func main() {
@@ -104,6 +110,12 @@ func main() {
 	if v := os.Getenv("OB_PAPER_API"); v != "" { // 시험용
 		paperAPI = v
 	}
+	if v := os.Getenv("OB_HOST"); v != "" { // 시험용
+		host = v
+	}
+	if v := os.Getenv("OB_HTTPS_PORTS"); v != "" { // 시험용
+		httpsPort, httpPort, _ = strings.Cut(v, ",")
+	}
 
 	lock := filepath.Join(h.dir, "host.lock")
 	win := ui.Window{Title: "Ouroboros 서버", DataDir: h.dir, Closed: h.closed, Terminate: func() { h.shutdown(time.Minute) }}
@@ -112,6 +124,7 @@ func main() {
 		return
 	}
 	images := map[string][]byte{}
+	images["/seg/off.webp"], _ = segFS.ReadFile("seg/off.webp")
 	for i := range maxPlayers {
 		name := fmt.Sprintf("seg/%d.webp", i)
 		images["/"+name], _ = segFS.ReadFile(name)
@@ -130,6 +143,12 @@ func main() {
 	h.st = State{Phase: "off", Message: "준비됐어요.", Max: maxPlayers, TotalGB: total, Version: version}
 	if !h.agreed() {
 		h.st.Phase, h.st.Message = "setup", ""
+	}
+
+	if h.cfg.HTTPS {
+		if err := h.secureOn(); err != nil {
+			h.st.HTTPS, h.st.HTTPSNote = "fail", err.Error()
+		}
 	}
 
 	sig := make(chan os.Signal, 1)
@@ -206,9 +225,9 @@ func (h *Host) routes(l *ui.Local) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		h.cfg.MemoryGB = int(gb)
-		out, _ := json.MarshalIndent(h.cfg, "", "  ")
-		return explain(os.WriteFile(filepath.Join(h.dir, "host.json"), out, 0o644), "설정을 저장하지 못했어요.")
+		return h.saveConfig()
 	})
+	l.Post("/api/https", func(b map[string]any) error { return h.setSecure(b["on"] == true) })
 	l.Post("/api/backup", func(map[string]any) error {
 		if err := h.backup(); err != nil {
 			return explain(err, "백업하지 못했어요. 디스크에 빈자리가 있는지 확인해 주세요.")
@@ -226,11 +245,19 @@ func (h *Host) routes(l *ui.Local) {
 		switch b["what"] {
 		case "folder":
 			return kit.OpenURL(h.server())
+		case "letsencrypt":
+			return kit.OpenURL("https://letsencrypt.org/repository/")
 		case "eula":
 			return kit.OpenURL("https://aka.ms/MinecraftEULA")
 		}
 		return errors.New("열 수 없어요.")
 	})
+}
+
+// saveConfig 는 h.mu 를 잡은 채로 부른다
+func (h *Host) saveConfig() error {
+	out, _ := json.MarshalIndent(h.cfg, "", "  ")
+	return explain(os.WriteFile(filepath.Join(h.dir, "host.json"), out, 0o644), "설정을 저장하지 못했어요.")
 }
 
 var webPortPattern = regexp.MustCompile(`(?m)^web:[^\n]*\n(?:[ \t]+[^\n]*\n)*?[ \t]+port:[ \t]*(\d+)`)
@@ -264,7 +291,7 @@ func (h *Host) state() State {
 		sort.Strings(s.Players)
 	}
 	s.Knocks = append([]string{}, h.knocks...)
-	s.Address, s.GamePort, s.WebPort, s.MemoryGB = lanAddress(), game, web, h.cfg.MemoryGB
+	s.Address, s.Host, s.GamePort, s.WebPort, s.MemoryGB = lanAddress(), host, game, web, h.cfg.MemoryGB
 	if paper.Build > 0 {
 		s.Paper = fmt.Sprintf("%s 빌드 %d", paper.Minecraft, paper.Build)
 	}
