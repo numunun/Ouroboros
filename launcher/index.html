@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Ouroboros</title>
+<!-- 게임 현황(남은 색, 접속자, 진행 여부)은 넣지 않는다. 밖에서 보이면 게임이 망가진다. -->
+<style>
+  @font-face { font-family: "OB"; font-weight: 400; src: url(/fonts/pretendard-regular.woff) format("woff"); }
+  @font-face { font-family: "OB"; font-weight: 700; src: url(/fonts/pretendard-bold.woff) format("woff"); }
+  @font-face { font-family: "OB"; font-weight: 900; src: url(/fonts/pretendard-black.woff) format("woff"); }
+  /* 주황(--hot)은 누를 수 있는 것에만 쓴다 */
+  :root { --ink: #f4f3ef; --ink2: #a5a5ad; --ink3: #85858e; --line: #1d1d21; --line2: #33333a; --hot: #ff8413;
+    --f: "OB", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #000; }
+  body { color: var(--ink); font: 400 15px/1.55 var(--f); -webkit-font-smoothing: antialiased; word-break: keep-all; user-select: none; -webkit-user-select: none; cursor: default; }
+  h1, p { margin: 0; }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--hot); outline-offset: 3px; }
+
+  .art { position: absolute; right: -36px; top: 50%; width: min(90vh, 58vw); aspect-ratio: 1; transform: translateY(-50%); pointer-events: none; }
+  .art > div { position: relative; aspect-ratio: 1; animation: bob 10s ease-in-out infinite, sway 13s ease-in-out infinite; }
+  @keyframes bob { 50% { transform: translateY(-10px); } }
+  @keyframes sway { 0%, 100% { translate: -6px 0; } 50% { translate: 6px 0; } }
+  /* 끊어진 고리: 주황 조각(#piece)을 빈칸에 끼우면 이어진다. 그림 세 장은 겹치면 같은 자리에 놓인다. */
+  .art img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #whole { transition: opacity .2s; }
+  .art:not(.open) .part { visibility: hidden; transition: visibility 0s .2s; }
+  .art.open #whole { opacity: 0; transition: none; }
+  .art .ghost { opacity: .2; animation: ghost 2.4s ease-in-out infinite; }
+  @keyframes ghost { 50% { opacity: .36; } }
+  #piece { position: absolute; left: 73%; top: 45.5%; width: 22.5%; height: 21.5%; padding: 0; border: 0; border-radius: 30%; background: none; overflow: hidden; cursor: grab; touch-action: none; pointer-events: auto; transform: translate(var(--x, 0px), var(--y, 0px)) rotate(var(--r, 0deg)); transition: transform .42s cubic-bezier(.3,1.25,.5,1); }
+  #piece img { inset: auto; width: 444.4%; height: auto; left: -324.4%; top: -211.6%; pointer-events: none; -webkit-user-drag: none; }
+  #piece.held { cursor: grabbing; transition: transform .06s linear; }
+  #piece:disabled { cursor: default; }
+  body.move .art { right: 14px; z-index: 1; }
+  body.move h1, body.move .tag, body.move #gear { display: none; }
+  #move h2 { margin: 0; font-weight: 900; font-size: clamp(40px, 5.1vw, 60px); line-height: 1.06; letter-spacing: -.045em; }
+  #move p { margin-top: 20px; max-width: min(330px, 33vw); min-height: 76px; color: var(--ink2); font-size: 16px; }
+  #move p.bad { color: #ff8b80; }
+
+  main { position: absolute; left: 52px; top: 0; bottom: 0; width: min(390px, 40vw); display: flex; flex-direction: column; justify-content: center; }
+  h1 { font-weight: 900; font-size: clamp(46px, 6.1vw, 76px); line-height: .95; letter-spacing: -.045em; }
+  .tag { margin-top: 12px; font-weight: 900; font-size: clamp(20px, 2.5vw, 30px); line-height: 1.2; letter-spacing: -.035em; }
+  .msg { margin-top: 30px; min-height: 48px; color: var(--ink2); font-size: 16px; }
+  .msg.bad { color: #ff8b80; }
+  .bar { height: 6px; margin-top: 12px; border-radius: 3px; background: #222226; overflow: hidden; }
+  .bar.off { visibility: hidden; } /* 자리는 남겨서 단추가 움직이지 않는다 */
+  .bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--hot); transition: width .25s; }
+  .bar.wait i { width: 30%; animation: run 1.3s ease-in-out infinite; }
+  @keyframes run { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+  .row { margin-top: 20px; display: flex; align-items: center; gap: 10px; }
+  .pill { height: 50px; min-width: 104px; padding: 0 26px; border: 0; border-radius: 999px; background: #26262b; font-weight: 700; font-size: 16px; white-space: nowrap; cursor: pointer; transition: background-color .15s, transform .15s; }
+  .pill:hover { background: #33333a; } .pill:active { transform: scale(.98); }
+  .pill.hot { background: var(--hot); color: #000; }
+  .pill.hot:hover { background: #ff983a; }
+  .pill:disabled { background: #1a1a1e; color: var(--ink3); cursor: default; transform: none; }
+  form { margin-top: 26px; }
+  label { display: block; color: var(--ink2); }
+  input[type=text] { width: 100%; height: 52px; margin-top: 8px; padding: 0 18px; border: 1px solid var(--line2); border-radius: 14px; background: #0c0c0e; user-select: text; -webkit-user-select: text; cursor: text; }
+  input[type=text]::placeholder { color: var(--ink3); }
+  input[type=text]:focus { outline: none; border-color: var(--hot); }
+  .hint { margin-top: 8px; color: var(--ink3); font-size: 14px; }
+  .err { min-height: 24px; color: #ff8b80; }
+  .note { margin-top: 18px; padding: 14px 18px; border: 1px solid var(--line2); border-radius: 14px; background: rgba(12,12,14,.9); color: var(--ink2); font-size: 14px; white-space: pre-wrap; max-height: 148px; overflow: auto; }
+  .note b { display: block; color: var(--ink); }
+
+  /* 창 아래쪽은 화면 밖으로 나가기 쉬워서, 조작은 오른쪽 위 설정에 모은다 */
+  #gear { position: absolute; right: 20px; top: 20px; z-index: 3; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: #1d1d21; color: var(--ink); cursor: pointer; transition: background-color .15s, transform .15s; }
+  #gear:hover, #gear[aria-expanded=true] { background: #33333a; } #gear:active { transform: scale(.96); }
+  #gear svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  #sheet { position: absolute; right: 20px; top: 74px; z-index: 2; width: 340px; padding: 8px 20px; border-radius: 22px; background: rgba(30,30,34,.82); -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5); box-shadow: 0 0 0 1px rgba(255,255,255,.1), 0 24px 60px rgba(0,0,0,.6); animation: open .16s ease-out; transform-origin: calc(100% - 22px) 0; }
+  @keyframes open { from { opacity: 0; transform: scale(.96); } }
+  #sheet > div { min-height: 60px; display: flex; align-items: center; gap: 14px; border-top: 1px solid rgba(255,255,255,.1); }
+  #sheet > div:first-child { border-top: 0; }
+  #sheet .k { flex: 1; min-width: 0; color: var(--ink); }
+  #sheet .k small { display: block; color: #c3c3ca; font-size: 13px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mini { height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: rgba(255,255,255,.14); font-weight: 700; font-size: 14px; cursor: pointer; white-space: nowrap; transition: background-color .15s; }
+  .mini:hover { background: rgba(255,255,255,.22); } .mini:active { background: rgba(255,255,255,.3); } .mini:disabled { color: #8f8f98; background: rgba(255,255,255,.07); cursor: default; }
+  select { height: 34px; padding: 0 10px; border: 0; border-radius: 10px; background: #3a3a40; color: var(--ink); cursor: pointer; }
+  @media (prefers-contrast: more) { :root { --ink: #fff; --ink2: #d6d6dc; --ink3: #bcbcc4; --line2: #8a8a92; } #sheet { background: #1e1e22; } }
+  @media (prefers-reduced-transparency: reduce) { #sheet { background: #1e1e22; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+  @media (prefers-reduced-motion: reduce) { .art > div, .art .ghost, #sheet { animation: none; } #piece { transition: none; } .bar.wait i { animation: none; width: 100%; opacity: .5; } }
+</style>
+</head>
+<body>
+<div class="art" id="art"><div>
+  <img class="part" src="/ring_open.webp" alt=""><img class="part ghost" src="/piece.webp" alt="">
+  <button class="part" id="piece" aria-label="주황 조각 끼우기" tabindex="-1"><img src="/piece.webp" alt="" draggable="false"></button>
+  <img id="whole" src="/ring.webp" alt="">
+</div></div>
+<main>
+  <h1>OUROBOROS</h1>
+  <p class="tag">마인크래프트 원형 꼬리잡기</p>
+
+  <section id="move" hidden>
+    <h2>고리가<br>끊어졌어요</h2>
+    <p id="movemsg" role="status"></p>
+    <div class="row"><button class="pill hot" id="movego">옮기기</button><button class="pill" id="movelater">나중에</button></div>
+  </section>
+
+  <form id="setup" hidden>
+    <label for="url">서버 주소</label>
+    <input type="text" id="url" autocomplete="off" spellcheck="false" placeholder="play.example.com" aria-describedby="urlhint urlerr">
+    <p class="hint" id="urlhint">운영자에게 받은 주소를 그대로 넣으세요.</p>
+    <p class="err" id="urlerr" role="alert"></p>
+    <div class="row"><button class="pill hot">저장</button><button type="button" class="pill" id="back" hidden>취소</button></div>
+  </form>
+
+  <div id="ready">
+    <p class="msg" id="msg" role="status">준비하는 중</p>
+    <div class="bar off" id="bar" role="progressbar" aria-label="진행 상황"><i></i></div>
+    <div class="row">
+      <button class="pill hot" id="go">게임 시작</button>
+      <button class="pill" id="stop" hidden>취소</button>
+      <button class="pill" id="help" hidden></button>
+    </div>
+    <div class="note" id="note" hidden><b></b><span></span></div>
+  </div>
+</main>
+<button id="gear" aria-label="설정" title="설정" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+<div id="sheet" role="group" aria-label="설정" hidden>
+  <div><span class="k">서버 주소<small id="addr"></small></span><button class="mini" id="change">바꾸기</button></div>
+  <div><label class="k" for="mem">메모리<small>게임이 끊기면 늘려 보세요</small></label><select id="mem"></select></div>
+  <div><span class="k">게임 폴더</span><button class="mini" id="folder">열기</button></div>
+  <div><span class="k">런처 버전</span><span id="ver"></span></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id), T = new URLSearchParams(location.search).get("t");
+const post = (path, body) => fetch(path, {method: "POST", headers: {"X-Token": T, "Content-Type": "application/json"}, body: JSON.stringify(body || {})})
+  .then(async r => { if (!r.ok) throw new Error((await r.text()).trim()); });
+const BUSY = ["checking", "downloading", "close_launcher", "launching"];
+let editing = false, last = {}, scene = "";
+
+// ---- 고리 잇기: 조각은 고리 안에 떠 있다가 빈칸에 들어간다
+const art = $("art"), piece = $("piece"), still = matchMedia("(prefers-reduced-motion: reduce)");
+const HINT = "떠 있는 주황 조각을 빈칸에 끼우면 런처가 응용 프로그램 폴더로 들어가요.";
+let at = [0, 0];
+const put = (x, y, r) => { at = [x, y]; piece.style.setProperty("--x", x + "px"); piece.style.setProperty("--y", y + "px"); piece.style.setProperty("--r", r + "deg"); };
+const loose = () => { art.classList.add("open"); put(-.355 * art.offsetWidth, -.06 * art.offsetWidth, -16); };
+const join = async () => {
+  put(0, 0, 0);
+  await new Promise(r => setTimeout(r, still.matches ? 0 : 420));
+  art.classList.remove("open");
+};
+const say = (text, bad) => { $("movemsg").textContent = text; $("movemsg").className = bad ? "bad" : ""; };
+async function move() {
+  if (piece.disabled) return;
+  piece.disabled = $("movego").disabled = $("movelater").disabled = true;
+  say("옮기는 중이에요.");
+  await join();
+  try {
+    await post("/api/move");
+    document.querySelector("#move h2").innerHTML = "고리가<br>이어졌어요";
+    say("응용 프로그램 폴더에서 다시 열게요.");
+  } catch (e) {
+    loose(); say(e.message, true);
+    piece.disabled = $("movego").disabled = $("movelater").disabled = false;
+  }
+}
+$("movego").onclick = move;
+$("movelater").onclick = async () => { scene = "later"; document.body.classList.remove("move"); $("move").hidden = true; render(last); post("/api/check"); await join(); };
+piece.onpointerdown = (e) => {
+  if (piece.disabled || e.button) return;
+  const from = [e.clientX - at[0], e.clientY - at[1]];
+  piece.setPointerCapture(e.pointerId); piece.classList.add("held");
+  const near = () => Math.hypot(...at) < .11 * art.offsetWidth;
+  piece.onpointermove = (m) => { const x = m.clientX - from[0], y = m.clientY - from[1]; put(x, y, Math.max(-16, -Math.hypot(x, y) / art.offsetWidth * 45)); };
+  piece.onpointerup = piece.onpointercancel = (u) => {
+    piece.onpointermove = piece.onpointerup = piece.onpointercancel = null; piece.classList.remove("held");
+    if (u.type === "pointerup" && near()) move(); else loose();
+  };
+};
+addEventListener("resize", () => { if (art.classList.contains("open") && !piece.disabled) loose(); });
+
+function play(s) { // 처음 한 번만 정한다
+  if (scene) return;
+  scene = s.scene || "none";
+  if (scene === "move") { document.body.classList.add("move"); $("move").hidden = false; $("ready").hidden = true; say(HINT); loose(); }
+  if (scene === "join") {
+    piece.disabled = true; loose();
+    setTimeout(async () => { await join(); post("/api/joined"); }, still.matches ? 0 : 700);
+  }
+}
+
+for (const gb of [2, 3, 4, 6, 8, 12, 16]) $("mem").add(new Option(gb + "GB", gb));
+
+function render(s) {
+  last = s; play(s);
+  if (scene === "move") return;
+  const setup = s.phase === "needurl" || editing, busy = BUSY.includes(s.phase);
+  $("ready").hidden = setup;
+  if ($("setup").hidden === setup) { $("setup").hidden = !setup; if (setup) $("url").focus(); }
+  $("back").hidden = s.phase === "needurl";
+  $("msg").textContent = s.message;
+  $("msg").className = "msg" + (s.phase === "error" ? " bad" : "");
+
+  const sized = s.phase === "downloading" && s.total > 0;
+  $("bar").classList.toggle("off", !busy);
+  if (sized) $("bar").setAttribute("aria-valuenow", Math.round(100 * s.done / s.total)); else $("bar").removeAttribute("aria-valuenow");
+  $("bar").classList.toggle("wait", !sized);
+  $("bar").firstElementChild.style.width = sized ? Math.min(100, 100 * s.done / s.total) + "%" : "";
+
+  // 지금 해야 할 일 하나만 주황으로. 나머지는 같은 크기에 회색
+  const fix = {nomc: "마인크래프트 받기", nologin: "공식 런처 열기"}[s.phase];
+  $("go").disabled = busy;
+  $("go").textContent = s.phase === "error" ? "다시 시도" : s.phase === "done" ? "다시 열기" : fix ? "다시 확인" : "게임 시작";
+  $("go").classList.toggle("hot", !fix);
+  $("help").hidden = !fix && s.phase !== "error";
+  $("help").textContent = fix || "주소 바꾸기";
+  $("help").classList.toggle("hot", !!fix);
+  $("help").style.order = fix ? -1 : 0;
+  $("stop").hidden = !(s.phase === "close_launcher" || s.phase === "downloading");
+
+  const note = s.notice ? ["공지", s.notice] : s.install_title ? [s.install_title, s.install_text] : null;
+  $("note").hidden = !note;
+  if (note) { $("note").children[0].textContent = note[0]; $("note").children[1].textContent = note[1]; }
+
+  $("addr").textContent = s.address || "아직 없음";
+  $("change").disabled = busy || setup;
+  if (document.activeElement !== $("mem")) {
+    if (![...$("mem").options].some(o => +o.value === s.memory_gb)) $("mem").add(new Option(s.memory_gb + "GB", s.memory_gb));
+    $("mem").value = s.memory_gb;
+  }
+  $("ver").textContent = s.launcher_version;
+}
+async function poll() {
+  try { render(await (await fetch("/api/state?t=" + T)).json()); } catch {}
+  setTimeout(poll, BUSY.includes(last.phase) ? 400 : 1500);
+}
+$("setup").onsubmit = (e) => {
+  e.preventDefault(); $("urlerr").textContent = "";
+  post("/api/url", {url: $("url").value}).then(() => { editing = false; }).catch(x => { $("urlerr").textContent = x.message; });
+};
+$("back").onclick = () => { editing = false; render(last); };
+const sheet = (open) => { $("sheet").hidden = !open; $("gear").setAttribute("aria-expanded", open); };
+$("gear").onclick = () => sheet($("sheet").hidden);
+addEventListener("pointerdown", (e) => { if (!$("sheet").contains(e.target) && !$("gear").contains(e.target)) sheet(false); });
+addEventListener("keydown", (e) => {
+  if (e.key === "," && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sheet($("sheet").hidden); }
+  else if (e.key === "Escape") { if (!$("sheet").hidden) { sheet(false); $("gear").focus(); } else if (editing) $("back").click(); }
+  // 아무것도 고르지 않았을 때 Return 은 주황 단추
+  else if (e.key === "Enter" && !e.repeat && document.activeElement === document.body) document.querySelector(":is(#move, #ready):not([hidden]) .pill.hot:not(:disabled)")?.click();
+});
+const edit = () => { sheet(false); editing = true; $("urlerr").textContent = ""; render(last); };
+$("change").onclick = edit;
+$("go").onclick = () => post("/api/play");
+$("stop").onclick = () => post("/api/cancel");
+$("help").onclick = () => last.phase === "error" ? edit() : post("/api/open", {what: last.phase === "nomc" ? "minecraft" : "mclauncher"});
+$("folder").onclick = () => post("/api/open", {what: "gamedir"});
+$("mem").onchange = () => { post("/api/memory", {gb: +$("mem").value}); $("mem").blur(); };
+poll();
+</script>
+</body>
+</html>
