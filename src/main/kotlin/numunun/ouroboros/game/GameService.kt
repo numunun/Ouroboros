@@ -56,6 +56,9 @@ class GameService(
     var lastEndReason: EndReason? = null
         private set
 
+    /** 나갔지만 몸이 남아 있는가. 그동안은 휴면으로 보지 않는다. LogoutBodyService 가 끼운다. */
+    var hasBody: (UUID) -> Boolean = { false }
+
     private val hooks = ArrayList<GameLifecycleListener>()
     private val forfeitClock = ForfeitClock()
     private var ticker: BukkitTask? = null
@@ -198,7 +201,7 @@ class GameService(
      */
     fun refreshPresence(leaving: UUID? = null, quiet: Set<UUID> = emptySet()) {
         val current = session ?: return
-        val changes = current.updatePresence { it != leaving && isOnline(it) }
+        val changes = current.updatePresence { hasBody(it) || (it != leaving && isOnline(it)) }
         if (changes.isEmpty()) return
 
         notifyTargetChanges(current, changes, exclude = quiet)

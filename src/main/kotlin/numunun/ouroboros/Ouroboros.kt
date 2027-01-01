@@ -16,6 +16,7 @@ import numunun.ouroboros.game.BorderSetup
 import numunun.ouroboros.game.BorderShrinkService
 import numunun.ouroboros.game.GameLifecycleListener
 import numunun.ouroboros.game.GameService
+import numunun.ouroboros.game.LogoutBodyService
 import numunun.ouroboros.game.RespawnHoldService
 import numunun.ouroboros.game.RoleService
 import numunun.ouroboros.game.SaveService
@@ -25,6 +26,7 @@ import numunun.ouroboros.listener.CombatListener
 import numunun.ouroboros.listener.DeathListener
 import numunun.ouroboros.listener.PresenceListener
 import numunun.ouroboros.listener.RulesListener
+import numunun.ouroboros.web.WebService
 import numunun.ouroboros.world.SafeGround
 import org.bukkit.event.Listener
 import org.bukkit.plugin.java.JavaPlugin
@@ -40,6 +42,7 @@ class Ouroboros : JavaPlugin() {
 
     private lateinit var game: GameService
     private lateinit var saves: SaveService
+    private lateinit var web: WebService
 
     /** ProtocolLib 쪽 기능들. 클래스를 직접 참조하지 않도록 인터페이스 타입으로 둔다. */
     private val closeables = ArrayList<AutoCloseable>()
@@ -70,10 +73,13 @@ class Ouroboros : JavaPlugin() {
         val holds = RespawnHoldService(this, game, roles, ground, settings)
         game.registerHook(holds)
 
+        val bodies = LogoutBodyService(this, game, holds, combat, settings)
+        game.registerHook(bodies)
+
         val rescue = BorderRescueService(this, game, shrink, ground, holds, combat, settings)
         game.registerHook(rescue)
 
-        val tracker = TrackerService(this, game, holds, settings)
+        val tracker = TrackerService(this, game, holds, bodies, settings)
         game.registerHook(tracker)
         game.registerHook(ProximityAlarm(this, game, holds, rescue, settings))
 
@@ -102,11 +108,12 @@ class Ouroboros : JavaPlugin() {
         game.registerHook(saves)
 
         registerListeners(
-            PresenceListener(game, roles, holds),
+            PresenceListener(this, game, roles, holds, bodies, combat, settings),
             CombatListener(this, game, combat, settings),
             DeathListener(this, game, roles, holds, ground, combat, settings),
             RulesListener(game, settings),
             holds,
+            bodies,
             tracker,
             tabHider,
             teleports,
@@ -118,6 +125,10 @@ class Ouroboros : JavaPlugin() {
             event.registrar().register(command.build(), "꼬리잡기", listOf("꼬리잡기", "ct"))
             command.teleportCommands().forEach { event.registrar().register(it, "팀원 이동") }
         }
+
+        web = WebService(this, settings)
+        web.apply()
+        closeables += web
 
         if (saves.hasSave) logger.info("저장된 게임이 있습니다. /ouro resume 으로 이어서 진행할 수 있습니다.")
         logger.info("Ouroboros ${pluginMeta.version} 활성화")
@@ -149,6 +160,7 @@ class Ouroboros : JavaPlugin() {
             saveConfig()
             logger.info("설정 파일에 새 항목 ${report.added.size}개를 추가했습니다.")
         }
+        if (::web.isInitialized) web.apply()
     }
 
     private fun registerListeners(vararg listeners: Listener) {

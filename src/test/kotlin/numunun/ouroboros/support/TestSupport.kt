@@ -3,9 +3,11 @@ package numunun.ouroboros.support
 import numunun.ouroboros.config.ConfigSource
 import numunun.ouroboros.config.SettingValues
 import numunun.ouroboros.config.ShrinkPhase
+import numunun.ouroboros.core.CombatLog
 import numunun.ouroboros.game.BorderSetup
 import numunun.ouroboros.game.BorderShrinkService
 import numunun.ouroboros.game.GameService
+import numunun.ouroboros.game.LogoutBodyService
 import numunun.ouroboros.game.RespawnHoldService
 import numunun.ouroboros.game.RoleService
 import numunun.ouroboros.game.SaveService
@@ -49,6 +51,9 @@ class TestServices(plugin: Plugin, settings: SettingValues) {
     val shrink = BorderShrinkService(plugin, settings, border).also { game.registerHook(it) }
     val ground = SafeGround(settings)
     val holds = RespawnHoldService(plugin, game, roles, ground, settings).also { game.registerHook(it) }
+
+    val combat = CombatLog()
+    val bodies = LogoutBodyService(plugin, game, holds, combat, settings).also { game.registerHook(it) }
 
     // must stay last, like in Ouroboros.kt
     val saves = SaveService(plugin, game, border, shrink, settings).also { game.registerHook(it) }

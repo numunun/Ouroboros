@@ -8,9 +8,10 @@ import numunun.ouroboros.game.BorderRescueService
 import numunun.ouroboros.game.GameLifecycleListener
 import numunun.ouroboros.game.GameService
 import numunun.ouroboros.game.RespawnHoldService
+import numunun.ouroboros.game.alertRange
+import numunun.ouroboros.game.nearestHunter
 import numunun.ouroboros.ui.Messages
 import org.bukkit.Bukkit
-import org.bukkit.GameMode
 import org.bukkit.Sound
 import org.bukkit.plugin.Plugin
 import org.bukkit.scheduler.BukkitTask
@@ -54,22 +55,10 @@ class ProximityAlarm(
             // 유예 중이거나 구조 카운트다운 중이면 그 안내를 덮지 않는다.
             if (owner.isDead || holds.isHeld(owner.uniqueId) || rescue.isCounting(owner.uniqueId)) return@forEach
 
-            val hunterColor = session.hunterOf(color) ?: return@forEach
-            val here = owner.location
-            val nearest = session.team(hunterColor)?.members.orEmpty()
-                .mapNotNull { Bukkit.getPlayer(it) }
-                .filter {
-                    it.world == owner.world && !it.isDead &&
-                            it.gameMode != GameMode.SPECTATOR && !holds.isHeld(it.uniqueId)
-                }
-                .minOfOrNull {
-                    val there = it.location
-                    AlarmZone.boxDistance(there.x - here.x, there.y - here.y, there.z - here.z)
-                }
-                ?: return@forEach
+            val nearest = nearestHunter(session, color, owner, holds) ?: return@forEach
 
             // 소리를 못 들을 수도 있으니 경보 범위 안이면 무조건 표시한다.
-            val alertRange = maxOf(boxRange, soundRange)
+            val alertRange = settings.alertRange
             if (nearest > alertRange) return@forEach
             owner.sendActionBar(Messages.alarm(settings[Keys.ALARM_SYMBOL]))
 
@@ -78,7 +67,7 @@ class ProximityAlarm(
             if (!close && beat % 2 != 0) return@forEach
             if (soundRange <= 0.0) return@forEach
             val volume = AlarmZone.heartbeatVolume(nearest, alertRange) ?: return@forEach
-            owner.playSound(here, Sound.ENTITY_WARDEN_HEARTBEAT, volume, 1.0f)
+            owner.playSound(owner.location, Sound.ENTITY_WARDEN_HEARTBEAT, volume, 1.0f)
         }
     }
 }

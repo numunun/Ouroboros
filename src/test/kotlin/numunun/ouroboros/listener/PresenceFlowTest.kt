@@ -37,8 +37,9 @@ class PresenceFlowTest {
 
     @Test
     fun `when the target owner quits, the hunter moves on to the next color`() {
-        val services = TestServices(plugin, testSettings("start.scatter" to "false"))
-        server.pluginManager.registerEvents(PresenceListener(services.game, services.roles, services.holds), plugin)
+        val settings = testSettings("start.scatter" to "false")
+        val services = TestServices(plugin, settings)
+        server.pluginManager.registerEvents(PresenceListener(plugin, services.game, services.roles, services.holds, services.bodies, services.combat, settings), plugin)
         services.game.start(List(3) { server.addPlayer() })
 
         val session = services.game.session!!
@@ -47,6 +48,7 @@ class PresenceFlowTest {
         val nextColor = session.targetOf(preyColor)!!
         val hunter = server.getPlayer(session.team(hunterColor)!!.ownerId) as PlayerMock
         val prey = server.getPlayer(session.team(preyColor)!!.ownerId) as PlayerMock
+        hunter.teleport(hunter.location.add(100.0, 0.0, 0.0)) // out of alarm range, so no body is left
         hunter.allMessages() // drop the start messages
 
         prey.disconnect()
