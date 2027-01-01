@@ -208,7 +208,7 @@ function render(s) {
   $("go").disabled = busy;
   $("go").textContent = s.phase === "error" ? "다시 시도" : s.phase === "done" ? "다시 열기" : fix ? "다시 확인" : "게임 시작";
   $("go").classList.toggle("hot", !fix);
-  $("help").hidden = !fix && s.phase !== "error";
+  $("help").hidden = !fix && (s.fixed || s.phase !== "error");
   $("help").textContent = fix || "주소 바꾸기";
   $("help").classList.toggle("hot", !!fix);
   $("help").style.order = fix ? -1 : 0;
@@ -219,6 +219,7 @@ function render(s) {
   if (note) { $("note").children[0].textContent = note[0]; $("note").children[1].textContent = note[1]; }
 
   $("addr").textContent = s.address || "아직 없음";
+  $("change").hidden = s.fixed;
   $("change").disabled = busy || setup;
   if (document.activeElement !== $("mem")) {
     if (![...$("mem").options].some(o => +o.value === s.memory_gb)) $("mem").add(new Option(s.memory_gb + "GB", s.memory_gb));

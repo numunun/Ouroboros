@@ -53,7 +53,7 @@ const appDirName = "ouroboros"
 const defaultMemoryGB = 4
 
 type Config struct {
-	ManifestURL string `json:"manifest_url"`
+	ManifestURL string `json:"manifest_url,omitempty"` // 정해 둔 주소가 없는 판에서만 쓴다
 	MemoryGB    int    `json:"memory_gb"`
 	Joined      bool   `json:"joined"` // 고리가 이어지는 장면을 이미 보여 줬는지
 }
@@ -77,6 +77,7 @@ type State struct {
 	Total     int64  `json:"total"`
 	Notice    string `json:"notice"`
 	Address   string `json:"address"`
+	Fixed     bool   `json:"fixed"` // 주소가 정해져 있어 바꿀 수 없음
 	Minecraft string `json:"minecraft"`
 	MemoryGB  int    `json:"memory_gb"`
 	Version   string `json:"launcher_version"`
@@ -94,6 +95,9 @@ func main() {
 		log.SetOutput(f)
 	}
 	log.Printf("launcher %s, %s/%s, data=%s", version, runtime.GOOS, runtime.GOARCH, a.dataDir)
+	if v := os.Getenv("OB_MANIFEST_URL"); v != "" { // 시험용
+		defaultManifestURL = v
+	}
 	a.loadConfig()
 
 	// 윈도우: 받은 자리에서 켰으면 설치 폴더로 옮겨 설치하고 그쪽을 켠다
@@ -161,7 +165,7 @@ func (a *App) loadConfig() {
 	if b, err := os.ReadFile(filepath.Join(a.dataDir, "launcher.json")); err == nil {
 		var c Config
 		if json.Unmarshal(b, &c) == nil {
-			if c.ManifestURL != "" {
+			if defaultManifestURL == "" { // 정해 둔 주소가 있으면 예전에 저장한 주소는 쓰지 않는다
 				a.cfg.ManifestURL = c.ManifestURL
 			}
 			a.cfg.MemoryGB, a.cfg.Joined = c.MemoryGB, c.Joined
@@ -170,7 +174,11 @@ func (a *App) loadConfig() {
 }
 
 func (a *App) saveConfig() {
-	b, _ := json.MarshalIndent(a.cfg, "", "  ")
+	c := a.cfg
+	if defaultManifestURL != "" {
+		c.ManifestURL = ""
+	}
+	b, _ := json.MarshalIndent(c, "", "  ")
 	os.WriteFile(filepath.Join(a.dataDir, "launcher.json"), b, 0o644)
 }
 
@@ -210,10 +218,13 @@ func (a *App) routes(l *ui.Local) {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		s := a.st
-		s.Address = a.addressLocked()
+		s.Address, s.Fixed = a.addressLocked(), defaultManifestURL != ""
 		return s
 	})
 	l.Post("/api/url", func(b map[string]any) error {
+		if defaultManifestURL != "" {
+			return fmt.Errorf("서버 주소는 바꿀 수 없어요.")
+		}
 		u, err := normalizeManifestURL(fmt.Sprint(b["url"]))
 		if err != nil {
 			return err

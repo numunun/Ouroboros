@@ -157,3 +157,21 @@ func TestPipeline(t *testing.T) {
 		t.Errorf("서명이 틀린 목록을 따름: %s", a.st.Phase)
 	}
 }
+
+// 주소가 정해진 배포판은 예전에 저장한 주소를 쓰지 않는다
+func TestFixedAddress(t *testing.T) {
+	defer func(old string) { defaultManifestURL = old }(defaultManifestURL)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "launcher.json"), []byte(`{"manifest_url":"http://old.example.test/manifest.json","memory_gb":6}`), 0o644)
+	for fixed, want := range map[string]string{
+		"":                                       "http://old.example.test/manifest.json",
+		"http://play.example.test/manifest.json": "http://play.example.test/manifest.json",
+	} {
+		defaultManifestURL = fixed
+		a := &App{dataDir: dir}
+		a.loadConfig()
+		if a.cfg.ManifestURL != want || a.cfg.MemoryGB != 6 {
+			t.Errorf("%q: %+v", fixed, a.cfg)
+		}
+	}
+}

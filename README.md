@@ -52,7 +52,7 @@ ProtocolLib은 추적기 발광에만 씁니다. 없으면 발광만 꺼지고 �
 
 맥에서 만듭니다. Java 25, Go, Xcode 명령행 도구가 필요합니다.
 
-1. `distribution.json`의 `host`에 서버 주소를 적습니다. 비워 두면 런처가 처음 켤 때 물어봅니다.
+1. `distribution.json`의 `host`에 서버 주소를 적습니다. 적어 두면 런처에서 바꿀 수 없고, 비워 두면 런처가 처음 켤 때 물어봅니다.
 2. `scripts/build_release.sh`를 실행합니다.
 3. `build/release/Ouroboros-<버전>.jar`를 서버 `plugins/`에, `build/release/web` 폴더를 `plugins/Ouroboros/web`으로 복사합니다.
 4. `config.yml`에서 `web.enabled`를 `true`로 바꾸고 `/ouro reload`를 합니다.

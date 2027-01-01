@@ -79,6 +79,9 @@ func normalizeManifestURL(s string) (string, error) {
 func fetchManifest(murl string) (*Manifest, error) {
 	body, err := kit.GetBytes(murl, 8<<20)
 	if err != nil {
+		if defaultManifestURL != "" {
+			return nil, friendly(err, "서버에 연결하지 못했어요. 서버가 꺼져 있거나 인터넷이 끊겼을 수 있어요.")
+		}
 		return nil, friendly(err, "서버에 연결하지 못했어요. 서버가 꺼져 있거나 주소가 틀렸을 수 있어요.")
 	}
 	sig, err := kit.GetBytes(murl+".sig", 4096)

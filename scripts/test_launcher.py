@@ -39,7 +39,8 @@ def wait(action, seconds=15):
 
 
 (T / "mc").mkdir()
-# 배포판에 진짜 서버 주소가 들어 있으면, 시험이 그 서버에 접속하지 않게 아무도 없는 주소로 시작한다.
+# 배포판에 진짜 서버 주소가 들어 있으면, 시험이 그 서버에 접속하지 않게 OB_MANIFEST_URL 로 이 컴퓨터를 보게 한다.
+# 예전에 저장한 주소는 무시해야 하므로 아무도 없는 주소를 적어 둔다.
 HOST = json.loads((ROOT / "distribution.json").read_text())["host"]
 FIRST = "error" if HOST else "needurl"
 if HOST:
@@ -47,14 +48,18 @@ if HOST:
         (T / d).mkdir()
         (T / d / "launcher.json").write_text('{"manifest_url": "http://127.0.0.1:1/manifest.json"}')
 env = {**os.environ, "OB_DATA_DIR": str(T / "data"), "OB_MC_DIR": str(T / "mc"), "OB_NO_WINDOW": "1", "OB_NO_LAUNCH": "1", "OB_MC_RUNNING": "0", "OB_MC_APP": "0", "OB_NO_INSTALL": "1"}
+if HOST:
+    env["OB_MANIFEST_URL"] = f"http://127.0.0.1:{PORT}/manifest.json"
 jar = next((ROOT / "build/release").glob("Ouroboros-*.jar"))
-server = subprocess.Popen([JAVA, "-cp", jar, ROOT / "scripts/Serve.java", WEB, str(PORT)], stdout=subprocess.DEVNULL)
-app = None
-try:
-    check("웹사이트", bool(wait(lambda: get("/")[0] == 200)))
-    for path in ("/status.json", "/download/", "/files/mods/", "/../../../secrets/launcher_ed25519.key", "/..%2f..%2f..%2fsecrets/launcher_ed25519.key"):
-        check("보이지 않음 " + path, get(path)[0] == 404)
+server = app = None
 
+
+def serve():
+    global server
+    server = subprocess.Popen([JAVA, "-cp", jar, ROOT / "scripts/Serve.java", WEB, str(PORT)], stdout=subprocess.DEVNULL)
+
+
+try:
     binary = (ROOT / "build/app/Ouroboros.app/Contents/MacOS/ouroboros-launcher").read_bytes()
     check("정해 둔 주소가 들어 있음", not HOST or f"http://{HOST}:".encode() in binary)
 
@@ -78,11 +83,21 @@ try:
         if len(sys.argv) > 1 and s:
             subprocess.run([*sys.argv[1:], page, phase])
 
-    reach(FIRST)
-    check("이상한 주소 거부", "알아볼 수 없어요" in post("/api/url", url="ftp://x"))
-    post("/api/url", url="127.0.0.1:1")
-    reach("error")
-    post("/api/url", url="127.0.0.1")
+    reach(FIRST)   # 서버가 꺼져 있을 때
+    if HOST:
+        check("주소는 바꿀 수 없음", state()["fixed"] and "바꿀 수 없어요" in post("/api/url", url="127.0.0.1:1") and state()["address"] == "127.0.0.1")
+        check("오류에서 주소를 탓하지 않음", "주소" not in state()["message"], state()["message"])
+    serve()
+    check("웹사이트", bool(wait(lambda: get("/")[0] == 200)))
+    for path in ("/status.json", "/download/", "/files/mods/", "/../../../secrets/launcher_ed25519.key", "/..%2f..%2f..%2fsecrets/launcher_ed25519.key"):
+        check("보이지 않음 " + path, get(path)[0] == 404)
+    if HOST:
+        post("/api/check")
+    else:
+        check("이상한 주소 거부", "알아볼 수 없어요" in post("/api/url", url="ftp://x"))
+        post("/api/url", url="127.0.0.1:1")
+        reach("error")
+        post("/api/url", url="127.0.0.1")
     reach("idle")
     post("/api/play")
     reach("nomc")
@@ -103,7 +118,9 @@ try:
     profiles = json.loads((T / "mc/launcher_profiles.json").read_text())["profiles"]
     check("프로필", profiles["mine"]["name"] == "기존 프로필" and profiles["ouroboros"]["lastVersionId"] == manifest["version_id"] and profiles["ouroboros"]["gameDir"] == str(game))
     post("/api/joined")
-    check("고리 장면은 한 번만", state()["scene"] == "" and json.loads((T / "data/launcher.json").read_text())["joined"])
+    saved = json.loads((T / "data/launcher.json").read_text())
+    check("고리 장면은 한 번만", state()["scene"] == "" and saved["joined"])
+    check("정해 둔 주소는 저장하지 않음", not HOST or "manifest_url" not in saved, saved)
     check("시작 화면 주소", json.loads((game / "config/ouroboros-menu.json").read_text())["address"] == (manifest["server"]["host"] or "127.0.0.1"))
     # 응용 프로그램 폴더 밖에서 켠 경우: 스스로 옮기고, 옮긴 쪽이 다시 켜진다
     source = ROOT / "build/app/Ouroboros.app"
